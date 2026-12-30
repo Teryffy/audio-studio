@@ -1,0 +1,118 @@
+import { AudioEngineManager } from '@/audio-engine/manager';
+import {
+  errorMessage,
+  METER_PORT_NAME,
+  type Envelope,
+  type MeterPortMessage,
+  type OffscreenRequest,
+} from '@/services/messages';
+
+const engine = new AudioEngineManager();
+
+function isOffscreenRequest(message: unknown): message is OffscreenRequest {
+  return (
+    typeof message === 'object' &&
+    message !== null &&
+    'target' in message &&
+    message.target === 'offscreen' &&
+    'type' in message &&
+    typeof message.type === 'string'
+  );
+}
+
+chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) => {
+  if (!isOffscreenRequest(message) || sender.id !== chrome.runtime.id) return false;
+
+  void (async () => {
+    let response: Envelope<unknown>;
+    try {
+      switch (message.type) {
+        case 'offscreen:attach': {
+          const { tabId, streamId, dsp } = message.payload;
+          await engine.attach(tabId, streamId, dsp);
+          response = { ok: true, data: undefined };
+          break;
+        }
+        case 'offscreen:detach': {
+          await engine.detach(message.payload.tabId);
+          response = { ok: true, data: undefined };
+          break;
+        }
+        case 'offscreen:update-dsp': {
+          engine.updateDsp(message.payload.tabId, message.payload.dsp);
+          response = { ok: true, data: undefined };
+          break;
+        }
+        case 'offscreen:list': {
+          response = { ok: true, data: engine.listTabIds() };
+          break;
+        }
+      }
+    } catch (error) {
+      response = { ok: false, error: errorMessage(error) };
+    }
+    sendResponse(response);
+  })();
+
+  return true;
+});
+
+/**
+ * Streams 60 FPS FFT + Oscilloscope + Dynamics meter snapshots directly to
+ * connected popup/options ports using requestAnimationFrame.
+ */
+interface Subscriber {
+  port: chrome.runtime.Port;
+  tabId: number;
+  fps: 30 | 60;
+  lastSent: number;
+}
+
+const subscribers = new Set<Subscriber>();
+let rafId = 0;
+
+function tick(now: number): void {
+  if (subscribers.size === 0) {
+    rafId = 0;
+    return;
+  }
+  for (const sub of subscribers) {
+    const interval = sub.fps === 30 ? 32 : 15;
+    if (now - sub.lastSent < interval) continue;
+    const snapshot = engine.sampleMeters(sub.tabId);
+    if (!snapshot) continue;
+    sub.lastSent = now;
+    try {
+      const msg: MeterPortMessage = { type: 'meters', tabId: sub.tabId, snapshot };
+      sub.port.postMessage(msg);
+    } catch {
+      subscribers.delete(sub);
+    }
+  }
+  rafId = requestAnimationFrame(tick);
+}
+
+function ensureLoop(): void {
+  if (!rafId && subscribers.size > 0) {
+    rafId = requestAnimationFrame(tick);
+  }
+}
+
+chrome.runtime.onConnect.addListener((port) => {
+  if (port.name !== METER_PORT_NAME) return;
+  const sub: Subscriber = { port, tabId: -1, fps: 60, lastSent: 0 };
+  subscribers.add(sub);
+
+  port.onMessage.addListener((msg: unknown) => {
+    const parsed = msg as Partial<MeterPortMessage>;
+    if (parsed.type === 'subscribe' && typeof parsed.tabId === 'number') {
+      sub.tabId = parsed.tabId;
+      sub.fps = parsed.fps === 30 ? 30 : 60;
+      ensureLoop();
+    }
+  });
+
+  port.onDisconnect.addListener(() => {
+    subscribers.delete(sub);
+  });
+});

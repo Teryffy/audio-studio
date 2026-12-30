@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="as-bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1288f8" />
+      <stop offset="100%" stop-color="#6048e8" />
+    </linearGradient>
+    <radialGradient id="as-sheen" cx="0.5" cy="0.06" r="0.68">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#ffffff" stop-opacity="0" />
+    </radialGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#as-bg)" />
+  <rect x="2" y="2" width="60" height="60" rx="16" fill="url(#as-sheen)" />
+  <rect x="2.75" y="2.75" width="58.5" height="58.5" rx="15.25" stroke="#ffffff" stroke-opacity="0.34" stroke-width="1.5" />
+  <rect x="15" y="25" width="5" height="14" rx="2.5" fill="#ffffff" />
+  <rect x="23" y="17" width="5" height="30" rx="2.5" fill="#ffffff" />
+  <rect x="31" y="21" width="5" height="22" rx="2.5" fill="#ffffff" />
+  <rect x="39" y="14" width="5" height="36" rx="2.5" fill="#ffffff" />
+  <rect x="47" y="23" width="5" height="18" rx="2.5" fill="#ffffff" />
+</svg>

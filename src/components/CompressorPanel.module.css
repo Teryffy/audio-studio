@@ -1,0 +1,130 @@
+.grid {
+  display: grid;
+  grid-template-columns: 1.55fr 1fr;
+  gap: 16px;
+}
+
+@media (max-width: 820px) {
+  .grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.card {
+  border-radius: var(--as-radius-lg);
+  background: var(--as-glass);
+  backdrop-filter: blur(26px) saturate(185%);
+  -webkit-backdrop-filter: blur(26px) saturate(185%);
+  border: 1px solid var(--as-border);
+  box-shadow: var(--as-shadow-sm), var(--as-specular);
+  padding: 16px 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.cardHeader {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.titleGroup {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.title {
+  margin: 0;
+  font-family: var(--as-font-display);
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+}
+
+.sub {
+  font-size: 12px;
+  color: var(--as-text-muted);
+}
+
+.presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.chip {
+  appearance: none;
+  border: 1px solid var(--as-sep);
+  margin: 0;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: var(--as-radius-pill);
+  background: var(--as-control);
+  color: var(--as-text-muted);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.chip:hover {
+  background: var(--as-control-hover);
+  color: var(--as-text);
+}
+
+.chip[aria-pressed='true'] {
+  background: var(--as-accent-soft);
+  border-color: var(--as-accent);
+  color: var(--as-accent);
+}
+
+.compBody {
+  display: grid;
+  grid-template-columns: 150px 1fr;
+  gap: 16px;
+  align-items: start;
+}
+
+@media (max-width: 620px) {
+  .compBody {
+    grid-template-columns: 1fr;
+  }
+}
+
+.curveBox {
+  width: 150px;
+  height: 150px;
+  border-radius: var(--as-radius-md);
+  background: var(--as-canvas-bg);
+  border: 1px solid var(--as-sep);
+  overflow: hidden;
+}
+
+.sliders {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px 16px;
+}
+
+.limSliders {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.safeBadge {
+  padding: 10px 12px;
+  border-radius: var(--as-radius-sm);
+  background: var(--as-green-soft);
+  color: var(--as-green);
+  font-size: 12px;
+  line-height: 1.45;
+  font-weight: 500;
+}

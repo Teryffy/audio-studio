@@ -1,0 +1,131 @@
+export type EqFilterType =
+  'lowshelf' | 'highshelf' | 'bell' | 'notch' | 'lowpass' | 'highpass' | 'bandpass' | 'peaking';
+
+export interface EqBand {
+  id: string;
+  enabled: boolean;
+  solo: boolean;
+  type: EqFilterType;
+  /** Center / cutoff frequency in Hz (20–20000). */
+  frequency: number;
+  /** Gain in dB (-24 to +24). Used by peaking, bell, lowshelf, highshelf. */
+  gain: number;
+  /** Quality factor (0.1–18). */
+  q: number;
+}
+
+export type CompressorPresetId =
+  'custom' | 'streaming' | 'music' | 'movies' | 'voice' | 'night' | 'gaming';
+
+export interface CompressorConfig {
+  enabled: boolean;
+  preset: CompressorPresetId;
+  /** Threshold in dBFS (-60 to 0). */
+  threshold: number;
+  /** Compression ratio (1 to 20). */
+  ratio: number;
+  /** Attack time in ms (0.5 to 200). */
+  attack: number;
+  /** Release time in ms (20 to 1000). */
+  release: number;
+  /** Soft knee width in dB (0 to 40). */
+  knee: number;
+  /** Post-compression makeup gain in dB (-12 to +24). */
+  makeupGain: number;
+  /** Parallel compression blend (0 = 100% dry, 100 = 100% wet). */
+  dryWet: number;
+}
+
+export interface LimiterConfig {
+  enabled: boolean;
+  /** Brickwall output ceiling in dBFS (-6 to -0.1). */
+  ceiling: number;
+  /** Release time in ms (15 to 400). */
+  release: number;
+}
+
+export interface BassConfig {
+  enabled: boolean;
+  /** Mid-bass body around 95 Hz (0 to 100%). */
+  bass: number;
+  /** Sub-bass foundation around 45 Hz (0 to 100%). */
+  subBass: number;
+  /** Analog-style low-end harmonic saturation (0 to 100%). */
+  warmth: number;
+  /** Upper-bass kick transient punch around 145 Hz (0 to 100%). */
+  punch: number;
+}
+
+export interface VoiceConfig {
+  enabled: boolean;
+  /** Vocal presence around 3.2 kHz (0 to 100%). */
+  presence: number;
+  /** Speech intelligibility boost around 1.8 kHz (0 to 100%). */
+  dialogueBoost: number;
+  /** Soft downward expander background noise reduction (0 to 100%). */
+  noiseReduction: number;
+  /** Upper shimmer around 11 kHz (0 to 100%). */
+  air: number;
+  /** Articulation / de-mud & clarity (0 to 100%). */
+  clarity: number;
+}
+
+export type StereoMode = 'mono' | 'normal' | 'wide' | 'ultra-wide';
+
+export interface StereoConfig {
+  enabled: boolean;
+  mode: StereoMode;
+  /** Effective M/S stereo width factor (0 = mono, 1 = normal, 2 = ultra wide). */
+  width: number;
+}
+
+export interface LoudnessConfig {
+  enabled: boolean;
+  /** Target perceived loudness in LUFS (-24 to -9). */
+  targetLufs: number;
+}
+
+export interface DspConfig {
+  bypassed: boolean;
+  /** Master input trim in dB (-18 to +18). */
+  preampDb: number;
+  /** Master output gain in dB (-18 to +12). */
+  outputGainDb: number;
+  eqEnabled: boolean;
+  bands: EqBand[];
+  compressor: CompressorConfig;
+  limiter: LimiterConfig;
+  bass: BassConfig;
+  voice: VoiceConfig;
+  stereo: StereoConfig;
+  loudness: LoudnessConfig;
+}
+
+export interface AudioPreset {
+  id: string;
+  name: string;
+  builtIn: boolean;
+  /** Preserved metadata when imported from Ears. */
+  source?: 'audio-studio' | 'ears';
+  createdAt: number;
+  updatedAt: number;
+  dsp: DspConfig;
+}
+
+export interface SiteProfile {
+  host: string;
+  presetId: string;
+  enabled: boolean;
+}
+
+export interface MeterSnapshot {
+  /** Normalized 0..1 FFT bins (128 bars mapped logarithmically 20Hz..20kHz). */
+  fft: number[];
+  /** Normalized -1..1 oscilloscope samples (128 points). */
+  waveform: number[];
+  peakL: number;
+  peakR: number;
+  compReductionDb: number;
+  limiterReductionDb: number;
+  lufs: number;
+}

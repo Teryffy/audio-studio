@@ -1,0 +1,388 @@
+import { mapToWebAudioFilterType } from '@/dsp/biquadMath';
+import type { DspConfig, MeterSnapshot } from '@/dsp/types';
+import { clamp, dbToLinear, MAX_EQ_BANDS, MIN_FREQ, MAX_FREQ, normToFreq } from '@/utils/math';
+
+interface WorkletMeterPayload {
+  peakL: number;
+  peakR: number;
+  limiterReductionDb: number;
+  lufs: number;
+}
+
+const FFT_BARS = 96;
+const WAVE_POINTS = 128;
+
+/**
+ * Full real-time Web Audio API + AudioWorklet DSP signal chain for a single captured tab.
+ *
+ * Signal flow:
+ *   MediaStreamSource
+ *     ├─► bypassDryGain ─────────────────────────────────────────────┐
+ *     └─► preampGain                                                 │
+ *           → Voice Enhancer (HPF + Presence + Dialogue + Clarity + Air)
+ *           → Bass Processor (Sub-Bass + Bass + Punch)               │
+ *           → Parametric EQ (up to 32 dynamic BiquadFilterNodes)     │
+ *           → Parallel Compressor (Dry/Wet + Makeup Gain)            │
+ *           → AudioWorklet (Noise Reduction + Bass Warmth + M/S      │
+ *               Stereo Width + Loudness Normalizer + Brickwall Limiter)
+ *           → outputGain ────────────────────────────────────────────┤
+ *                                                                    ▼
+ *                                                              masterSum
+ *                                                                 ├─► AnalyserNode (FFT + Scope)
+ *                                                                 └─► AudioContext.destination
+ */
+export class AudioStudioGraph {
+  readonly ctx: AudioContext;
+  private readonly stream: MediaStream;
+  private readonly source: MediaStreamAudioSourceNode;
+
+  private readonly bypassDryGain: GainNode;
+  private readonly activeWetGain: GainNode;
+  private readonly preampGain: GainNode;
+
+  // Voice Enhancer nodes
+  private readonly voiceHpf: BiquadFilterNode;
+  private readonly voiceDialogue: BiquadFilterNode;
+  private readonly voicePresence: BiquadFilterNode;
+  private readonly voiceClarity: BiquadFilterNode;
+  private readonly voiceAir: BiquadFilterNode;
+
+  // Bass Processor nodes
+  private readonly bassSub: BiquadFilterNode;
+  private readonly bassBody: BiquadFilterNode;
+  private readonly bassPunch: BiquadFilterNode;
+
+  // Parametric EQ dynamic chain anchor points
+  private readonly eqInput: GainNode;
+  private readonly eqOutput: GainNode;
+  private eqNodes: BiquadFilterNode[] = [];
+
+  // Parallel Compressor nodes
+  private readonly compDryGain: GainNode;
+  private readonly compWetGain: GainNode;
+  private readonly compMakeupGain: GainNode;
+  private readonly compressor: DynamicsCompressorNode;
+  private readonly compSum: GainNode;
+
+  // AudioWorklet (Stereo M/S, Warmth, Noise Reduction, Loudness, Brickwall Limiter)
+  private worklet: AudioWorkletNode | null = null;
+  private readonly fallbackLimiter: DynamicsCompressorNode;
+
+  private readonly outputGain: GainNode;
+  private readonly masterSum: GainNode;
+  private readonly analyser: AnalyserNode;
+  private readonly fftBuf: Float32Array<ArrayBuffer>;
+  private readonly waveBuf: Float32Array<ArrayBuffer>;
+
+  private workletMeters: WorkletMeterPayload = {
+    peakL: 0,
+    peakR: 0,
+    limiterReductionDb: 0,
+    lufs: -60,
+  };
+
+  private constructor(ctx: AudioContext, stream: MediaStream, worklet: AudioWorkletNode | null) {
+    this.ctx = ctx;
+    this.stream = stream;
+    this.worklet = worklet;
+
+    this.source = ctx.createMediaStreamSource(stream);
+    this.bypassDryGain = ctx.createGain();
+    this.activeWetGain = ctx.createGain();
+    this.preampGain = ctx.createGain();
+
+    // Voice Enhancer
+    this.voiceHpf = ctx.createBiquadFilter();
+    this.voiceHpf.type = 'highpass';
+    this.voiceHpf.frequency.value = 20;
+    this.voiceHpf.Q.value = 0.71;
+
+    this.voiceDialogue = ctx.createBiquadFilter();
+    this.voiceDialogue.type = 'peaking';
+    this.voiceDialogue.frequency.value = 1850;
+    this.voiceDialogue.Q.value = 1.05;
+
+    this.voicePresence = ctx.createBiquadFilter();
+    this.voicePresence.type = 'peaking';
+    this.voicePresence.frequency.value = 3400;
+    this.voicePresence.Q.value = 1.25;
+
+    this.voiceClarity = ctx.createBiquadFilter();
+    this.voiceClarity.type = 'peaking';
+    this.voiceClarity.frequency.value = 5800;
+    this.voiceClarity.Q.value = 1.3;
+
+    this.voiceAir = ctx.createBiquadFilter();
+    this.voiceAir.type = 'highshelf';
+    this.voiceAir.frequency.value = 11_000;
+
+    // Bass Processor
+    this.bassSub = ctx.createBiquadFilter();
+    this.bassSub.type = 'lowshelf';
+    this.bassSub.frequency.value = 46;
+
+    this.bassBody = ctx.createBiquadFilter();
+    this.bassBody.type = 'peaking';
+    this.bassBody.frequency.value = 92;
+    this.bassBody.Q.value = 0.95;
+
+    this.bassPunch = ctx.createBiquadFilter();
+    this.bassPunch.type = 'peaking';
+    this.bassPunch.frequency.value = 150;
+    this.bassPunch.Q.value = 1.45;
+
+    this.eqInput = ctx.createGain();
+    this.eqOutput = ctx.createGain();
+
+    // Parallel Compressor
+    this.compDryGain = ctx.createGain();
+    this.compWetGain = ctx.createGain();
+    this.compMakeupGain = ctx.createGain();
+    this.compressor = ctx.createDynamicsCompressor();
+    this.compSum = ctx.createGain();
+
+    // Fallback limiter (only wired if AudioWorklet is unavailable)
+    this.fallbackLimiter = ctx.createDynamicsCompressor();
+    this.fallbackLimiter.threshold.value = -0.5;
+    this.fallbackLimiter.knee.value = 0;
+    this.fallbackLimiter.ratio.value = 20;
+    this.fallbackLimiter.attack.value = 0.001;
+    this.fallbackLimiter.release.value = 0.08;
+
+    this.outputGain = ctx.createGain();
+    this.masterSum = ctx.createGain();
+
+    this.analyser = ctx.createAnalyser();
+    this.analyser.fftSize = 2048;
+    this.analyser.smoothingTimeConstant = 0.78;
+    this.analyser.minDecibels = -96;
+    this.analyser.maxDecibels = -6;
+
+    this.fftBuf = new Float32Array(new ArrayBuffer(this.analyser.frequencyBinCount * 4));
+    this.waveBuf = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4));
+
+    // Wire static backbone
+    this.source.connect(this.bypassDryGain);
+    this.bypassDryGain.connect(this.masterSum);
+
+    this.source.connect(this.preampGain);
+    this.preampGain
+      .connect(this.voiceHpf)
+      .connect(this.voiceDialogue)
+      .connect(this.voicePresence)
+      .connect(this.voiceClarity)
+      .connect(this.voiceAir)
+      .connect(this.bassSub)
+      .connect(this.bassBody)
+      .connect(this.bassPunch)
+      .connect(this.eqInput);
+
+    // Default direct link inside EQ stage until bands are applied
+    this.eqInput.connect(this.eqOutput);
+
+    // Parallel compressor split
+    this.eqOutput.connect(this.compDryGain);
+    this.compDryGain.connect(this.compSum);
+
+    this.eqOutput.connect(this.compressor);
+    this.compressor.connect(this.compMakeupGain);
+    this.compMakeupGain.connect(this.compWetGain);
+    this.compWetGain.connect(this.compSum);
+
+    if (this.worklet) {
+      this.compSum.connect(this.worklet);
+      this.worklet.connect(this.outputGain);
+      this.worklet.port.onmessage = (event: MessageEvent<WorkletMeterPayload>) => {
+        this.workletMeters = event.data;
+      };
+    } else {
+      this.compSum.connect(this.fallbackLimiter);
+      this.fallbackLimiter.connect(this.outputGain);
+    }
+
+    this.outputGain.connect(this.activeWetGain);
+    this.activeWetGain.connect(this.masterSum);
+
+    this.masterSum.connect(this.analyser);
+    this.masterSum.connect(ctx.destination);
+  }
+
+  static async create(stream: MediaStream, initialConfig: DspConfig): Promise<AudioStudioGraph> {
+    const ctx = new AudioContext({ latencyHint: 'interactive' });
+    if (ctx.state === 'suspended') await ctx.resume();
+
+    let worklet: AudioWorkletNode | null = null;
+    try {
+      const workletUrl = chrome.runtime.getURL('worklets/dsp-processor.js');
+      await ctx.audioWorklet.addModule(workletUrl);
+      worklet = new AudioWorkletNode(ctx, 'audio-studio-dsp', {
+        numberOfInputs: 1,
+        numberOfOutputs: 1,
+        outputChannelCount: [2],
+      });
+    } catch (error) {
+      console.warn('[Audio Studio] AudioWorklet unavailable, using native fallback:', error);
+    }
+
+    const graph = new AudioStudioGraph(ctx, stream, worklet);
+    graph.applyConfig(initialConfig);
+    return graph;
+  }
+
+  private smooth(param: AudioParam, value: number, tc = 0.015): void {
+    const now = this.ctx.currentTime;
+    param.setTargetAtTime(value, now, tc);
+  }
+
+  applyConfig(config: DspConfig): void {
+    // 1. Click-free master bypass crossfade
+    this.smooth(this.bypassDryGain.gain, config.bypassed ? 1 : 0, 0.01);
+    this.smooth(this.activeWetGain.gain, config.bypassed ? 0 : 1, 0.01);
+
+    // 2. Preamp & output gain
+    this.smooth(this.preampGain.gain, dbToLinear(clamp(config.preampDb, -18, 18)));
+    this.smooth(this.outputGain.gain, dbToLinear(clamp(config.outputGainDb, -18, 12)));
+
+    // 3. Voice Enhancer
+    const vOn = config.voice.enabled;
+    this.smooth(this.voiceHpf.frequency, vOn ? 20 + (config.voice.clarity / 100) * 85 : 20);
+    this.smooth(this.voiceDialogue.gain, vOn ? (config.voice.dialogueBoost / 100) * 10 : 0);
+    this.smooth(this.voicePresence.gain, vOn ? (config.voice.presence / 100) * 9 : 0);
+    this.smooth(this.voiceClarity.gain, vOn ? (config.voice.clarity / 100) * 7 : 0);
+    this.smooth(this.voiceAir.gain, vOn ? (config.voice.air / 100) * 9 : 0);
+
+    // 4. Bass Processor
+    const bOn = config.bass.enabled;
+    this.smooth(this.bassSub.gain, bOn ? (config.bass.subBass / 100) * 12 : 0);
+    this.smooth(this.bassBody.gain, bOn ? (config.bass.bass / 100) * 11 : 0);
+    this.smooth(this.bassPunch.gain, bOn ? (config.bass.punch / 100) * 8 : 0);
+
+    // 5. Parametric EQ (up to 32 bands)
+    this.applyEqBands(config);
+
+    // 6. Parallel Compressor
+    const c = config.compressor;
+    if (c.enabled) {
+      const wet = clamp(c.dryWet, 0, 100) / 100;
+      this.smooth(this.compDryGain.gain, 1 - wet);
+      this.smooth(this.compWetGain.gain, wet);
+      this.smooth(this.compressor.threshold, clamp(c.threshold, -60, 0));
+      this.smooth(this.compressor.ratio, clamp(c.ratio, 1, 20));
+      this.smooth(this.compressor.attack, clamp(c.attack, 0.5, 200) / 1000);
+      this.smooth(this.compressor.release, clamp(c.release, 20, 1000) / 1000);
+      this.smooth(this.compressor.knee, clamp(c.knee, 0, 40));
+      this.smooth(this.compMakeupGain.gain, dbToLinear(clamp(c.makeupGain, -12, 24)));
+    } else {
+      this.smooth(this.compDryGain.gain, 1);
+      this.smooth(this.compWetGain.gain, 0);
+    }
+
+    // 7. AudioWorklet parameters (Warmth, Noise Reduction, Stereo M/S, Loudness, Brickwall Limiter)
+    if (this.worklet) {
+      const setWorklet = (name: string, val: number) => {
+        const param = this.worklet?.parameters.get(name);
+        if (param) this.smooth(param, val, 0.02);
+      };
+      setWorklet('warmth', bOn ? clamp(config.bass.warmth, 0, 100) / 100 : 0);
+      setWorklet('noiseReduction', vOn ? clamp(config.voice.noiseReduction, 0, 100) / 100 : 0);
+      setWorklet('stereoWidth', config.stereo.enabled ? clamp(config.stereo.width, 0, 2) : 1);
+      setWorklet('loudnessEnabled', config.loudness.enabled ? 1 : 0);
+      setWorklet('targetLufs', clamp(config.loudness.targetLufs, -24, -9));
+      setWorklet('limiterEnabled', config.limiter.enabled ? 1 : 0);
+      setWorklet('limiterCeilingDb', clamp(config.limiter.ceiling, -6, -0.05));
+      setWorklet('limiterReleaseMs', clamp(config.limiter.release, 15, 400));
+    } else {
+      this.smooth(
+        this.fallbackLimiter.threshold,
+        config.limiter.enabled ? clamp(config.limiter.ceiling, -6, -0.1) : 0,
+      );
+      this.smooth(this.fallbackLimiter.ratio, config.limiter.enabled ? 20 : 1);
+    }
+  }
+
+  private applyEqBands(config: DspConfig): void {
+    const hasSolo = config.bands.some((b) => b.enabled && b.solo);
+    const active = config.eqEnabled
+      ? config.bands.slice(0, MAX_EQ_BANDS).filter((b) => b.enabled && (!hasSolo || b.solo))
+      : [];
+
+    // Rebuild filter chain only when band count changes to avoid audio glitches during drags.
+    if (active.length !== this.eqNodes.length) {
+      this.eqInput.disconnect();
+      for (const node of this.eqNodes) node.disconnect();
+
+      this.eqNodes = active.map(() => this.ctx.createBiquadFilter());
+      if (this.eqNodes.length === 0) {
+        this.eqInput.connect(this.eqOutput);
+      } else {
+        this.eqInput.connect(this.eqNodes[0]!);
+        for (let i = 0; i < this.eqNodes.length - 1; i++) {
+          this.eqNodes[i]!.connect(this.eqNodes[i + 1]!);
+        }
+        this.eqNodes.at(-1)!.connect(this.eqOutput);
+      }
+    }
+
+    const nyquist = this.ctx.sampleRate * 0.48;
+    for (let i = 0; i < active.length; i++) {
+      const band = active[i]!;
+      const node = this.eqNodes[i]!;
+      const waType = mapToWebAudioFilterType(band.type);
+      if (node.type !== waType) node.type = waType;
+      this.smooth(node.frequency, clamp(band.frequency, MIN_FREQ, Math.min(MAX_FREQ, nyquist)));
+      this.smooth(node.gain, clamp(band.gain, -24, 24));
+      this.smooth(node.Q, clamp(band.q, 0.1, 18));
+    }
+  }
+
+  /** Captures a 60 FPS meter snapshot: log-spaced FFT spectrum, oscilloscope & dynamics meters. */
+  sampleMeters(): MeterSnapshot {
+    this.analyser.getFloatFrequencyData(this.fftBuf);
+    this.analyser.getFloatTimeDomainData(this.waveBuf);
+
+    const nyquist = this.ctx.sampleRate / 2;
+    const binCount = this.fftBuf.length;
+    const fft = new Array<number>(FFT_BARS);
+
+    for (let i = 0; i < FFT_BARS; i++) {
+      const f0 = normToFreq(i / FFT_BARS);
+      const f1 = normToFreq((i + 1) / FFT_BARS);
+      const b0 = Math.max(0, Math.floor((f0 / nyquist) * binCount));
+      const b1 = Math.min(binCount - 1, Math.max(b0, Math.ceil((f1 / nyquist) * binCount)));
+      let peakDb = -100;
+      for (let b = b0; b <= b1; b++) {
+        const val = this.fftBuf[b]!;
+        if (val > peakDb) peakDb = val;
+      }
+      fft[i] = clamp((peakDb + 96) / 90, 0, 1);
+    }
+
+    const step = Math.floor(this.waveBuf.length / WAVE_POINTS);
+    const waveform = new Array<number>(WAVE_POINTS);
+    for (let i = 0; i < WAVE_POINTS; i++) {
+      waveform[i] = clamp(this.waveBuf[i * step] ?? 0, -1, 1);
+    }
+
+    return {
+      fft,
+      waveform,
+      peakL: this.workletMeters.peakL,
+      peakR: this.workletMeters.peakR,
+      compReductionDb: this.compressor.reduction,
+      limiterReductionDb: this.workletMeters.limiterReductionDb,
+      lufs: this.workletMeters.lufs,
+    };
+  }
+
+  async destroy(): Promise<void> {
+    try {
+      this.worklet?.disconnect();
+      this.source.disconnect();
+      this.masterSum.disconnect();
+    } catch {
+      /* ignore teardown errors */
+    }
+    for (const track of this.stream.getTracks()) track.stop();
+    await this.ctx.close().catch(() => undefined);
+  }
+}
