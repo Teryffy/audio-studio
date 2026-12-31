@@ -148,7 +148,7 @@ export function PopupApp() {
           <div>
             <div className={styles.brandRow}>
               <span className={styles.brandTitle}>Pulse+</span>
-              <span className={styles.ver}>v2.1.0</span>
+              <span className={styles.ver}>v2.1.1</span>
             </div>
             <div className={styles.siteLabel}>
               {!studio.initialized
@@ -331,9 +331,6 @@ export function PopupApp() {
           </select>
         </div>
       </div>
-
-      {/* AirPods Pro 3 Native Control (macOS pods-control / Windows librepods-ctl) */}
-      <AirPodsCard />
 
       {/* Tab Mixer (all audible & attached tabs) */}
       {studio.audibleTabs.length > 0 && (
@@ -800,6 +797,9 @@ export function PopupApp() {
           </>
         )}
       </div>
+
+      {/* AirPods Pro 3 Native Control (collapsible dropdown above Save/File actions) */}
+      <AirPodsCard />
 
       {/* Persistence + File Save/Load */}
       <input

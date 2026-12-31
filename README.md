@@ -6,7 +6,7 @@
 
 **Профессиональная Web Audio API + AudioWorklet DSP-студия и нативное управление AirPods Pro 3 прямо в браузере**
 
-![Version](https://img.shields.io/badge/Version-2.1.0-30d158?style=flat-square)
+![Version](https://img.shields.io/badge/Version-2.1.1-30d158?style=flat-square)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-0a84ff?style=flat-square)
 ![Web Audio API](https://img.shields.io/badge/DSP-Web_Audio_%2B_AudioWorklet-6366f1?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0_Strict-3178c6?style=flat-square)

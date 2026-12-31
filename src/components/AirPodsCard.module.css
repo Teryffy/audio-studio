@@ -10,11 +10,30 @@
   contain: layout style;
 }
 
-.header {
+.headerRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+}
+
+.sectionBtn {
+  appearance: none;
+  border: none;
+  padding: 0;
+  margin: 0;
+  background: transparent;
+  color: var(--as-text);
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
 }
 
 .titleGroup {
@@ -22,15 +41,13 @@
   align-items: center;
   gap: 6px;
   min-width: 0;
-  font-size: 12px;
-  font-weight: 650;
 }
 
 .deviceName {
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 175px;
+  max-width: 155px;
 }
 
 .headerRight {
@@ -38,6 +55,7 @@
   align-items: center;
   gap: 5px;
   flex-shrink: 0;
+  color: var(--as-text-muted);
 }
 
 .badge {
@@ -47,6 +65,7 @@
   font-weight: 600;
   background: var(--as-control);
   color: var(--as-text-muted);
+  white-space: nowrap;
 }
 
 .badgeOk {
@@ -71,6 +90,7 @@
   align-items: center;
   justify-content: center;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
 .iconBtn:hover:not(:disabled) {
@@ -94,6 +114,13 @@
   to {
     transform: rotate(360deg);
   }
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 2px;
 }
 
 .block {
@@ -172,23 +199,24 @@
 }
 
 .statusMsg {
-  padding: 7px 9px;
-  border-radius: 9px;
+  padding: 8px 9px;
+  border-radius: 10px;
   font-size: 10.8px;
-  line-height: 1.38;
+  line-height: 1.4;
   display: flex;
   flex-direction: column;
-  gap: 5px;
+  gap: 6px;
+}
+
+.statusNeutral {
+  background: var(--as-control);
+  border: 1px solid var(--as-sep);
+  color: var(--as-text-muted);
 }
 
 .statusError {
   background: var(--as-red-soft);
   color: var(--as-red);
-}
-
-.statusInfo {
-  background: var(--as-control);
-  color: var(--as-text-muted);
 }
 
 .statusHint {
@@ -202,7 +230,6 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
-  padding-top: 2px;
 }
 
 .idCode {

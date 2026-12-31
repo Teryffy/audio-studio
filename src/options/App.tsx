@@ -521,7 +521,7 @@ export function App() {
             <span className={styles.kbd}>Alt+Shift+,</span> — переключение пресетов ·{' '}
             <span className={styles.kbd}>Ctrl/Cmd+Z</span> — Undo/Redo
           </span>
-          <span>Pulse+ v2.1.0 · Web Audio API + AudioWorklet</span>
+          <span>Pulse+ v2.1.1 · Web Audio API + AudioWorklet</span>
         </footer>
       </div>
     </div>
