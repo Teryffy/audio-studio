@@ -58,6 +58,12 @@
   gap: 6px;
 }
 
+.modeBar5 {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 5px;
+}
+
 .modeBtn {
   appearance: none;
   border: 1px solid var(--as-sep);

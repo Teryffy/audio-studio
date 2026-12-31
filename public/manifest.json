@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Pulse+",
   "short_name": "Pulse+",
-  "version": "2.0.1",
-  "description": "Pulse+ — профессиональная DSP-студия для браузера: 32-полосный Parametric EQ, AutoEQ под наушники, компрессор, Brickwall Limiter, 3D-комнаты, Pitch/Tempo, Delay, микшер вкладок и запись аудио.",
+  "version": "2.1.0",
+  "description": "Pulse+ — профессиональная DSP-студия для браузера: 32-полосный Parametric EQ, AutoEQ, компрессор, Brickwall Limiter, расширенный Reverb с Low-Cut, Pitch/Tempo, микшер вкладок, REC и нативное управление AirPods Pro 3.",
   "minimum_chrome_version": "123",
   "icons": {
     "16": "icons/icon-16.png",
@@ -36,7 +36,16 @@
       "all_frames": false
     }
   ],
-  "permissions": ["tabCapture", "offscreen", "storage", "tabs", "activeTab", "alarms", "downloads"],
+  "permissions": [
+    "tabCapture",
+    "offscreen",
+    "storage",
+    "tabs",
+    "activeTab",
+    "alarms",
+    "downloads",
+    "nativeMessaging"
+  ],
   "commands": {
     "toggle-dsp": {
       "suggested_key": {

@@ -18,6 +18,7 @@ import {
   saveCurrentDsp,
   saveStudioState,
 } from '@/storage/storage';
+import { sendAirPodsNativeRequest } from './airpodsNative';
 import { ensureOffscreenAudioHost } from './offscreen';
 
 interface CapturedTabRecord {
@@ -478,6 +479,8 @@ async function handleRequest(message: BackgroundRequest): Promise<unknown> {
     case 'schedule:refresh':
       await evaluateNightSchedule();
       return undefined;
+    case 'airpods:request':
+      return sendAirPodsNativeRequest(message.payload);
   }
 }
 

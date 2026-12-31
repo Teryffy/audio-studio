@@ -1,4 +1,5 @@
 import { Circle, Headphones, Moon, RotateCcw, Square } from 'lucide-react';
+import { REVERB_SPACE_DEFAULTS } from '@/audio-engine/reverbIr';
 import { AUTOEQ_PROFILES, findAutoEqProfile } from '@/dsp/autoeq';
 import type {
   AutoEqConfig,
@@ -32,12 +33,11 @@ interface Props {
   onToggleRecording: () => void;
 }
 
-const REVERB_SPACES: readonly { id: ReverbSpace; label: string }[] = [
-  { id: 'room', label: 'Комната' },
-  { id: 'studio', label: 'Студия' },
-  { id: 'hall', label: 'Зал' },
-  { id: 'concert', label: 'Концерт' },
-];
+const REVERB_SPACES: readonly ReverbSpace[] = ['room', 'studio', 'plate', 'hall', 'concert'];
+
+function formatCutoffHz(hz: number): string {
+  return hz >= 1000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`;
+}
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
@@ -120,8 +120,10 @@ export function SpaceAndToolsPanel({
       <section className={styles.card}>
         <div className={styles.header}>
           <div>
-            <h3 className={styles.title}>3D-пространство и Комнаты</h3>
-            <span className={styles.sub}>Студийная свёрточная реверберация (ConvolverNode)</span>
+            <h3 className={styles.title}>3D-пространство и Реверберация</h3>
+            <span className={styles.sub}>
+              ConvolverNode · Low-Cut (срез баса), High-Cut, Pre-Delay и Decay
+            </span>
           </div>
           <Toggle
             checked={reverb.enabled}
@@ -132,31 +134,90 @@ export function SpaceAndToolsPanel({
           />
         </div>
 
-        <div className={styles.modeBar} role="group" aria-label="Тип помещения">
-          {REVERB_SPACES.map((s) => (
-            <button
-              key={s.id}
-              type="button"
-              className={styles.modeBtn}
-              disabled={!reverb.enabled}
-              aria-pressed={reverb.space === s.id}
-              onClick={() => onChangeReverb({ space: s.id }, `3D: ${s.label}`)}
-            >
-              {s.label}
-            </button>
-          ))}
+        <div className={styles.modeBar5} role="group" aria-label="Тип помещения">
+          {REVERB_SPACES.map((id) => {
+            const spec = REVERB_SPACE_DEFAULTS[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                className={styles.modeBtn}
+                disabled={!reverb.enabled}
+                aria-pressed={reverb.space === id}
+                onClick={() =>
+                  onChangeReverb(
+                    { space: id, decaySec: spec.decaySec, preDelayMs: spec.preDelayMs },
+                    `3D: ${spec.label}`,
+                  )
+                }
+              >
+                {spec.label}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className={styles.sliders}>
+          <SliderControl
+            label="Глубина (Wet)"
+            value={reverb.wet}
+            min={0}
+            max={100}
+            step={1}
+            defaultValue={22}
+            disabled={!reverb.enabled}
+            displayValue={`${Math.round(reverb.wet)}%`}
+            onChange={(wet) => onChangeReverb({ wet }, '3D Reverb Mix', 'rev-wet')}
+          />
+          <SliderControl
+            label="Decay (Длина хвоста)"
+            value={reverb.decaySec}
+            min={0.3}
+            max={5.0}
+            step={0.1}
+            defaultValue={1.2}
+            disabled={!reverb.enabled}
+            displayValue={`${reverb.decaySec.toFixed(1)} с`}
+            onChange={(decaySec) => onChangeReverb({ decaySec }, 'Reverb Decay', 'rev-decay')}
+          />
+          <SliderControl
+            label="Low-Cut (Срез баса)"
+            value={reverb.lowCutHz}
+            min={20}
+            max={1000}
+            step={10}
+            defaultValue={140}
+            disabled={!reverb.enabled}
+            displayValue={reverb.lowCutHz <= 20 ? 'Выкл.' : formatCutoffHz(reverb.lowCutHz)}
+            onChange={(lowCutHz) => onChangeReverb({ lowCutHz }, 'Reverb Low-Cut', 'rev-lowcut')}
+          />
+          <SliderControl
+            label="High-Cut (Damping)"
+            value={reverb.highCutHz}
+            min={1500}
+            max={20000}
+            step={100}
+            defaultValue={9500}
+            disabled={!reverb.enabled}
+            displayValue={reverb.highCutHz >= 20000 ? 'Выкл.' : formatCutoffHz(reverb.highCutHz)}
+            onChange={(highCutHz) =>
+              onChangeReverb({ highCutHz }, 'Reverb High-Cut', 'rev-highcut')
+            }
+          />
         </div>
 
         <SliderControl
-          label="Глубина эффекта (Wet)"
-          value={reverb.wet}
+          label="Pre-Delay (Задержка хвоста)"
+          value={reverb.preDelayMs}
           min={0}
-          max={100}
+          max={120}
           step={1}
-          defaultValue={22}
+          defaultValue={12}
           disabled={!reverb.enabled}
-          displayValue={`${Math.round(reverb.wet)}%`}
-          onChange={(wet) => onChangeReverb({ wet }, '3D Reverb Mix', 'rev-wet')}
+          displayValue={`${Math.round(reverb.preDelayMs)} мс`}
+          onChange={(preDelayMs) =>
+            onChangeReverb({ preDelayMs }, 'Reverb Pre-Delay', 'rev-predelay')
+          }
         />
       </section>
 

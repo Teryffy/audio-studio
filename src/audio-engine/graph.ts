@@ -1,9 +1,9 @@
 import { findAutoEqProfile } from '@/dsp/autoeq';
 import { mapToWebAudioFilterType } from '@/dsp/biquadMath';
-import type { DspConfig, MeterSnapshot, ReverbSpace } from '@/dsp/types';
+import type { DspConfig, MeterSnapshot } from '@/dsp/types';
 import type { OffscreenRecordingPayload } from '@/services/messages';
 import { clamp, dbToLinear, MAX_EQ_BANDS, MAX_FREQ, MIN_FREQ, normToFreq } from '@/utils/math';
-import { getReverbImpulse } from './reverbIr';
+import { getReverbImpulse, quantizeDecaySec } from './reverbIr';
 
 interface WorkletMeterPayload {
   peakL: number;
@@ -82,13 +82,16 @@ export class AudioStudioGraph {
   private worklet: AudioWorkletNode | null = null;
   private readonly fallbackLimiter: DynamicsCompressorNode;
 
-  // 3D Space / Convolver Reverb (parallel Dry/Wet)
+  // 3D Space / Convolver Reverb (parallel Dry/Wet with Pre-Delay, Low-Cut & High-Cut)
   private readonly reverbInput: GainNode;
   private readonly reverbDryGain: GainNode;
+  private readonly reverbPreDelay: DelayNode;
+  private readonly reverbLowCut: BiquadFilterNode;
+  private readonly reverbHighCut: BiquadFilterNode;
   private readonly reverbWetGain: GainNode;
   private readonly convolver: ConvolverNode;
   private readonly reverbSum: GainNode;
-  private activeReverbSpace: ReverbSpace | null = null;
+  private activeReverbKey = '';
 
   // Lip-Sync Audio Delay (0–500 ms)
   private readonly delayNode: DelayNode;
@@ -186,9 +189,19 @@ export class AudioStudioGraph {
     this.fallbackLimiter.attack.value = 0.001;
     this.fallbackLimiter.release.value = 0.08;
 
-    // 3D Reverb (ConvolverNode)
+    // 3D Reverb (Pre-Delay -> Low-Cut HPF -> High-Cut LPF -> ConvolverNode)
     this.reverbInput = ctx.createGain();
     this.reverbDryGain = ctx.createGain();
+    this.reverbPreDelay = ctx.createDelay(0.25);
+    this.reverbPreDelay.delayTime.value = 0.012;
+    this.reverbLowCut = ctx.createBiquadFilter();
+    this.reverbLowCut.type = 'highpass';
+    this.reverbLowCut.frequency.value = 140;
+    this.reverbLowCut.Q.value = 0.71;
+    this.reverbHighCut = ctx.createBiquadFilter();
+    this.reverbHighCut.type = 'lowpass';
+    this.reverbHighCut.frequency.value = 9500;
+    this.reverbHighCut.Q.value = 0.71;
     this.reverbWetGain = ctx.createGain();
     this.reverbWetGain.gain.value = 0;
     this.convolver = ctx.createConvolver();
@@ -257,13 +270,17 @@ export class AudioStudioGraph {
       this.fallbackLimiter.connect(this.reverbInput);
     }
 
-    // Parallel 3D Reverb split
+    // Parallel 3D Reverb split (Wet goes through Pre-Delay -> Low-Cut -> High-Cut -> Convolver)
     this.reverbInput.connect(this.reverbDryGain);
     this.reverbDryGain.connect(this.reverbSum);
 
-    this.reverbInput.connect(this.convolver);
-    this.convolver.connect(this.reverbWetGain);
-    this.reverbWetGain.connect(this.reverbSum);
+    this.reverbInput
+      .connect(this.reverbPreDelay)
+      .connect(this.reverbLowCut)
+      .connect(this.reverbHighCut)
+      .connect(this.convolver)
+      .connect(this.reverbWetGain)
+      .connect(this.reverbSum);
 
     // Delay -> L/R Balance -> Output -> Tab Volume -> Wet Sum
     this.reverbSum
@@ -384,13 +401,25 @@ export class AudioStudioGraph {
       this.smooth(this.fallbackLimiter.ratio, config.limiter.enabled ? 20 : 1);
     }
 
-    // 8. 3D Space / Convolver Reverb
-    if (config.reverb.enabled && config.reverb.wet > 0) {
-      if (this.activeReverbSpace !== config.reverb.space) {
-        this.convolver.buffer = getReverbImpulse(this.ctx, config.reverb.space);
-        this.activeReverbSpace = config.reverb.space;
+    // 8. 3D Space / Convolver Reverb (Pre-Delay, Low-Cut bass roll-off, High-Cut damping, Decay)
+    const rev = config.reverb;
+    const nyquist = this.ctx.sampleRate * 0.48;
+    this.smooth(this.reverbPreDelay.delayTime, clamp(rev.preDelayMs, 0, 120) / 1000, 0.02);
+    this.smooth(this.reverbLowCut.frequency, clamp(rev.lowCutHz, 20, 1000), 0.02);
+    this.smooth(
+      this.reverbHighCut.frequency,
+      clamp(rev.highCutHz, 1500, Math.min(20000, nyquist)),
+      0.02,
+    );
+
+    if (rev.enabled && rev.wet > 0) {
+      const qDecay = quantizeDecaySec(rev.decaySec);
+      const revKey = `${rev.space}:${qDecay.toFixed(1)}`;
+      if (this.activeReverbKey !== revKey) {
+        this.convolver.buffer = getReverbImpulse(this.ctx, rev.space, qDecay);
+        this.activeReverbKey = revKey;
       }
-      const wet = clamp(config.reverb.wet, 0, 100) / 100;
+      const wet = clamp(rev.wet, 0, 100) / 100;
       this.smooth(this.reverbDryGain.gain, Math.max(0.25, 1 - wet * 0.55));
       this.smooth(this.reverbWetGain.gain, wet * 0.85);
     } else {

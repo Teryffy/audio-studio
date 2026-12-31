@@ -1,8 +1,8 @@
 {
   "name": "pulse-plus",
-  "version": "2.0.1",
+  "version": "2.1.0",
   "private": true,
-  "description": "Pulse+ — real-time 32-band Parametric EQ, Compressor, Brickwall Limiter, Bass & Voice DSP, AirPods DSP and FFT workstation for Chromium browsers.",
+  "description": "Pulse+ — real-time 32-band Parametric EQ, Compressor, Brickwall Limiter, Reverb with Low-Cut/High-Cut, Bass & Voice DSP, Native AirPods Pro 3 Control and FFT workstation for Chromium browsers.",
   "license": "MIT",
   "type": "module",
   "engines": {
@@ -15,6 +15,7 @@
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
+    "test": "node --test native-host/tests/*.test.mjs",
     "icons": "node scripts/generate-icons.mjs",
     "zip": "npm run build && node scripts/zip.mjs"
   },

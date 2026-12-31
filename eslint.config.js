@@ -38,7 +38,7 @@ export default tseslint.config(
     languageOptions: { globals: globals.node },
   },
   {
-    files: ['*.js', 'scripts/**/*.mjs'],
+    files: ['*.js', 'scripts/**/*.mjs', 'native-host/**/*.mjs'],
     extends: [js.configs.recommended, prettier],
     languageOptions: { globals: globals.node },
   },

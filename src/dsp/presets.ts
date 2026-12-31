@@ -175,6 +175,10 @@ export function createDefaultDspConfig(): DspConfig {
       enabled: false,
       space: 'room',
       wet: 22,
+      lowCutHz: 140,
+      highCutHz: 9500,
+      preDelayMs: 12,
+      decaySec: 1.2,
     },
     pitch: {
       enabled: false,

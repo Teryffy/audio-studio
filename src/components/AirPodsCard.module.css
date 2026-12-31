@@ -1,0 +1,241 @@
+.card {
+  border-radius: var(--as-radius-lg);
+  background: var(--as-glass-strong);
+  border: 1px solid var(--as-border);
+  box-shadow: var(--as-shadow-sm), var(--as-specular);
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  contain: layout style;
+}
+
+.header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.titleGroup {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  font-size: 12px;
+  font-weight: 650;
+}
+
+.deviceName {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 175px;
+}
+
+.headerRight {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  flex-shrink: 0;
+}
+
+.badge {
+  padding: 2px 7px;
+  border-radius: var(--as-radius-pill);
+  font-size: 10px;
+  font-weight: 600;
+  background: var(--as-control);
+  color: var(--as-text-muted);
+}
+
+.badgeOk {
+  background: var(--as-green-soft);
+  color: var(--as-green);
+}
+
+.badgeWarn {
+  background: var(--as-red-soft);
+  color: var(--as-red);
+}
+
+.iconBtn {
+  appearance: none;
+  border: 1px solid var(--as-sep);
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--as-control);
+  color: var(--as-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.iconBtn:hover:not(:disabled) {
+  background: var(--as-control-hover);
+  color: var(--as-text);
+}
+
+.iconBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.spin {
+  animation: apSpin 0.85s linear infinite;
+}
+
+@keyframes apSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.block {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.labelRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--as-text-muted);
+}
+
+.stateValue {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--as-text-faint);
+}
+
+.seg4 {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+}
+
+.seg2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+}
+
+.segBtn {
+  appearance: none;
+  border: 1px solid var(--as-sep);
+  margin: 0;
+  height: 27px;
+  padding: 0 3px;
+  border-radius: 8px;
+  background: var(--as-control);
+  color: var(--as-text-muted);
+  font-family: inherit;
+  font-size: 9.6px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  transition:
+    background-color 130ms ease,
+    border-color 130ms ease,
+    color 130ms ease;
+}
+
+.segBtn:hover:not(:disabled) {
+  background: var(--as-control-hover);
+  color: var(--as-text);
+}
+
+.segBtn[aria-pressed='true'] {
+  background: var(--as-accent);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.segBtn:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.statusMsg {
+  padding: 7px 9px;
+  border-radius: 9px;
+  font-size: 10.8px;
+  line-height: 1.38;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.statusError {
+  background: var(--as-red-soft);
+  color: var(--as-red);
+}
+
+.statusInfo {
+  background: var(--as-control);
+  color: var(--as-text-muted);
+}
+
+.statusHint {
+  background: var(--as-green-soft);
+  color: var(--as-green);
+  font-weight: 600;
+}
+
+.idRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding-top: 2px;
+}
+
+.idCode {
+  font-family: var(--as-font-mono);
+  font-size: 10px;
+  color: var(--as-text);
+  background: var(--as-glass-strong);
+  border: 1px solid var(--as-sep);
+  border-radius: 6px;
+  padding: 2px 6px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copyBtn {
+  appearance: none;
+  border: 1px solid var(--as-sep);
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--as-glass-strong);
+  color: var(--as-text);
+  font-family: inherit;
+  font-size: 10px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.copyBtn:hover {
+  background: var(--as-glass-hover);
+}

@@ -188,6 +188,13 @@ export function normalizeDspConfig(raw: unknown): DspConfig {
   mergeObj(base.autoeq, raw.autoeq);
   mergeObj(base.delay, raw.delay);
   mergeObj(base.reverb, raw.reverb);
+  const validSpaces = new Set(['room', 'studio', 'plate', 'hall', 'concert']);
+  if (!validSpaces.has(base.reverb.space)) base.reverb.space = 'room';
+  base.reverb.wet = clamp(base.reverb.wet, 0, 100);
+  base.reverb.lowCutHz = clamp(base.reverb.lowCutHz, 20, 1000);
+  base.reverb.highCutHz = clamp(base.reverb.highCutHz, 1500, 20000);
+  base.reverb.preDelayMs = clamp(base.reverb.preDelayMs, 0, 120);
+  base.reverb.decaySec = clamp(base.reverb.decaySec, 0.3, 5.0);
   mergeObj(base.pitch, raw.pitch);
   return base;
 }

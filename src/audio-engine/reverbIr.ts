@@ -1,82 +1,115 @@
 import type { ReverbSpace } from '@/dsp/types';
+import { clamp } from '@/utils/math';
+
+export interface ReverbSpaceDefaults {
+  label: string;
+  decaySec: number;
+  preDelayMs: number;
+}
+
+export const REVERB_SPACE_DEFAULTS: Record<ReverbSpace, ReverbSpaceDefaults> = {
+  room: { label: 'Комната', decaySec: 0.7, preDelayMs: 6 },
+  studio: { label: 'Студия', decaySec: 1.1, preDelayMs: 12 },
+  plate: { label: 'Plate', decaySec: 1.6, preDelayMs: 18 },
+  hall: { label: 'Зал', decaySec: 2.4, preDelayMs: 24 },
+  concert: { label: 'Концерт', decaySec: 3.4, preDelayMs: 32 },
+};
 
 interface SpaceSpec {
-  durationSec: number;
-  decay: number;
-  preDelayMs: number;
+  decayPower: number;
   dampAlpha: number;
+  tailLevel: number;
   earlyReflect: readonly { ms: number; gainL: number; gainR: number }[];
 }
 
 const SPACE_SPECS: Record<ReverbSpace, SpaceSpec> = {
   room: {
-    durationSec: 0.65,
-    decay: 3.4,
-    preDelayMs: 6,
-    dampAlpha: 0.42,
+    decayPower: 3.4,
+    dampAlpha: 0.45,
+    tailLevel: 0.4,
     earlyReflect: [
-      { ms: 9, gainL: 0.42, gainR: 0.24 },
-      { ms: 16, gainL: 0.22, gainR: 0.38 },
-      { ms: 25, gainL: 0.28, gainR: 0.19 },
+      { ms: 4, gainL: 0.4, gainR: 0.22 },
+      { ms: 11, gainL: 0.2, gainR: 0.36 },
+      { ms: 19, gainL: 0.26, gainR: 0.18 },
     ],
   },
   studio: {
-    durationSec: 1.05,
-    decay: 3.1,
-    preDelayMs: 11,
-    dampAlpha: 0.35,
+    decayPower: 3.1,
+    dampAlpha: 0.38,
+    tailLevel: 0.4,
     earlyReflect: [
-      { ms: 13, gainL: 0.36, gainR: 0.22 },
-      { ms: 22, gainL: 0.19, gainR: 0.34 },
-      { ms: 34, gainL: 0.24, gainR: 0.26 },
-      { ms: 46, gainL: 0.17, gainR: 0.15 },
+      { ms: 5, gainL: 0.34, gainR: 0.2 },
+      { ms: 14, gainL: 0.18, gainR: 0.32 },
+      { ms: 25, gainL: 0.22, gainR: 0.24 },
+      { ms: 36, gainL: 0.16, gainR: 0.14 },
+    ],
+  },
+  plate: {
+    decayPower: 2.4,
+    dampAlpha: 0.52,
+    tailLevel: 0.46,
+    earlyReflect: [
+      { ms: 2, gainL: 0.3, gainR: 0.28 },
+      { ms: 6, gainL: 0.26, gainR: 0.31 },
+      { ms: 11, gainL: 0.24, gainR: 0.22 },
+      { ms: 17, gainL: 0.2, gainR: 0.23 },
     ],
   },
   hall: {
-    durationSec: 2.15,
-    decay: 2.5,
-    preDelayMs: 22,
-    dampAlpha: 0.28,
+    decayPower: 2.5,
+    dampAlpha: 0.3,
+    tailLevel: 0.42,
     earlyReflect: [
-      { ms: 24, gainL: 0.34, gainR: 0.18 },
-      { ms: 39, gainL: 0.18, gainR: 0.32 },
-      { ms: 58, gainL: 0.26, gainR: 0.21 },
-      { ms: 79, gainL: 0.19, gainR: 0.25 },
+      { ms: 10, gainL: 0.32, gainR: 0.17 },
+      { ms: 24, gainL: 0.17, gainR: 0.3 },
+      { ms: 42, gainL: 0.24, gainR: 0.2 },
+      { ms: 62, gainL: 0.18, gainR: 0.23 },
     ],
   },
   concert: {
-    durationSec: 3.1,
-    decay: 2.1,
-    preDelayMs: 32,
-    dampAlpha: 0.22,
+    decayPower: 2.1,
+    dampAlpha: 0.24,
+    tailLevel: 0.42,
     earlyReflect: [
-      { ms: 35, gainL: 0.32, gainR: 0.16 },
-      { ms: 54, gainL: 0.16, gainR: 0.3 },
-      { ms: 78, gainL: 0.24, gainR: 0.2 },
-      { ms: 108, gainL: 0.18, gainR: 0.22 },
+      { ms: 14, gainL: 0.3, gainR: 0.16 },
+      { ms: 32, gainL: 0.16, gainR: 0.28 },
+      { ms: 56, gainL: 0.22, gainR: 0.19 },
+      { ms: 84, gainL: 0.17, gainR: 0.21 },
     ],
   },
 };
 
+const MAX_CACHE_ENTRIES = 24;
 const irCache = new Map<string, AudioBuffer>();
+
+export function quantizeDecaySec(decaySec: number): number {
+  return Math.round(clamp(decaySec, 0.3, 5.0) * 10) / 10;
+}
 
 /**
  * Generates a deterministic, natural-sounding stereo acoustic impulse response
  * (early wall reflections + damped diffuse stereo tail) for Web Audio ConvolverNode.
+ * Pre-delay, Low-Cut, and High-Cut run as real-time AudioNodes around the convolver.
  */
-export function getReverbImpulse(ctx: AudioContext, space: ReverbSpace): AudioBuffer {
-  const key = `${ctx.sampleRate}:${space}`;
+export function getReverbImpulse(
+  ctx: AudioContext,
+  space: ReverbSpace,
+  decaySec: number,
+): AudioBuffer {
+  const qDecay = quantizeDecaySec(decaySec);
+  const key = `${ctx.sampleRate}:${space}:${qDecay.toFixed(1)}`;
   const cached = irCache.get(key);
   if (cached) return cached;
 
   const spec = SPACE_SPECS[space];
   const sr = ctx.sampleRate;
-  const length = Math.max(1024, Math.floor(sr * spec.durationSec));
+  const length = Math.max(1024, Math.floor(sr * qDecay));
   const buffer = ctx.createBuffer(2, length, sr);
-  const preDelaySamples = Math.floor((spec.preDelayMs / 1000) * sr);
 
-  // Deterministic PRNG so room character stays consistent across sessions
-  let seed = space.charCodeAt(0) * 16807 + 1337;
+  // Energy compensation so longer decay times keep a steady perceived level
+  const lengthNorm = 1 / Math.sqrt(Math.max(0.5, qDecay));
+
+  let seed = (space.charCodeAt(0) * 16807 + space.charCodeAt(1) * 31 + 1337) % 2147483647;
   const nextRand = () => {
     seed = (seed * 16807) % 2147483647;
     return (seed / 2147483647) * 2 - 1;
@@ -94,15 +127,20 @@ export function getReverbImpulse(ctx: AudioContext, space: ReverbSpace): AudioBu
     }
 
     // Damped diffuse reverb tail
-    for (let i = preDelaySamples; i < length; i++) {
-      const t = (i - preDelaySamples) / Math.max(1, length - preDelaySamples);
-      const env = Math.pow(1 - t, spec.decay);
+    const tailScale = spec.tailLevel * lengthNorm;
+    for (let i = 0; i < length; i++) {
+      const t = i / Math.max(1, length);
+      const env = Math.pow(1 - t, spec.decayPower);
       const white = nextRand();
       lp += alpha * (white - lp);
-      data[i] = (data[i] ?? 0) + lp * env * 0.42;
+      data[i] = (data[i] ?? 0) + lp * env * tailScale;
     }
   }
 
+  if (irCache.size >= MAX_CACHE_ENTRIES) {
+    const oldestKey = irCache.keys().next().value;
+    if (oldestKey !== undefined) irCache.delete(oldestKey);
+  }
   irCache.set(key, buffer);
   return buffer;
 }

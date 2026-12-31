@@ -1,4 +1,5 @@
 import type { DspConfig, MeterSnapshot, SiteProfile } from '@/dsp/types';
+import type { AirPodsNativeRequest, AirPodsStatusResponse } from './airpodsTypes';
 
 export interface AttachedTabInfo {
   tabId: number;
@@ -56,6 +57,7 @@ export interface BackgroundMessages {
   'tab:record-start': { req: { tabId: number }; res: boolean };
   'tab:record-stop': { req: { tabId: number }; res: RecordingResult };
   'schedule:refresh': { req: Record<string, never>; res: undefined };
+  'airpods:request': { req: AirPodsNativeRequest; res: AirPodsStatusResponse };
 }
 
 export interface OffscreenMessages {

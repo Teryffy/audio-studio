@@ -18,6 +18,8 @@ import {
   VolumeX,
 } from 'lucide-react';
 import brandSvg from '@/assets/brand.svg';
+import { REVERB_SPACE_DEFAULTS } from '@/audio-engine/reverbIr';
+import { AirPodsCard } from '@/components/AirPodsCard';
 import { PopupEqCanvas } from '@/components/PopupEqCanvas';
 import { SliderControl } from '@/components/SliderControl';
 import { Toggle } from '@/components/Toggle';
@@ -52,12 +54,11 @@ const STEREO_MODES: readonly { id: StereoMode; label: string }[] = [
   { id: 'ultra-wide', label: 'Ultra' },
 ];
 
-const REVERB_SPACES: readonly { id: ReverbSpace; label: string }[] = [
-  { id: 'room', label: 'Комната' },
-  { id: 'studio', label: 'Студия' },
-  { id: 'hall', label: 'Зал' },
-  { id: 'concert', label: 'Концерт' },
-];
+const REVERB_SPACES: readonly ReverbSpace[] = ['room', 'studio', 'plate', 'hall', 'concert'];
+
+function formatCutoffHz(hz: number): string {
+  return hz >= 1000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`;
+}
 
 function downloadJson(filename: string, content: string): void {
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
@@ -147,7 +148,7 @@ export function PopupApp() {
           <div>
             <div className={styles.brandRow}>
               <span className={styles.brandTitle}>Pulse+</span>
-              <span className={styles.ver}>v2.0.1</span>
+              <span className={styles.ver}>v2.1.0</span>
             </div>
             <div className={styles.siteLabel}>
               {!studio.initialized
@@ -330,6 +331,9 @@ export function PopupApp() {
           </select>
         </div>
       </div>
+
+      {/* AirPods Pro 3 Native Control (macOS pods-control / Windows librepods-ctl) */}
+      <AirPodsCard />
 
       {/* Tab Mixer (all audible & attached tabs) */}
       {studio.audibleTabs.length > 0 && (
@@ -591,23 +595,34 @@ export function PopupApp() {
               </div>
               {studio.dsp.reverb.enabled && (
                 <>
-                  <div className={styles.seg4}>
-                    {REVERB_SPACES.map((s) => (
-                      <button
-                        key={s.id}
-                        type="button"
-                        className={styles.segBtn}
-                        aria-pressed={studio.dsp.reverb.space === s.id}
-                        onClick={() =>
-                          studio.updateDsp(
-                            (d) => ({ ...d, reverb: { ...d.reverb, space: s.id } }),
-                            `3D: ${s.label}`,
-                          )
-                        }
-                      >
-                        {s.label}
-                      </button>
-                    ))}
+                  <div className={styles.seg5}>
+                    {REVERB_SPACES.map((id) => {
+                      const spec = REVERB_SPACE_DEFAULTS[id];
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          className={styles.segBtn}
+                          aria-pressed={studio.dsp.reverb.space === id}
+                          onClick={() =>
+                            studio.updateDsp(
+                              (d) => ({
+                                ...d,
+                                reverb: {
+                                  ...d.reverb,
+                                  space: id,
+                                  decaySec: spec.decaySec,
+                                  preDelayMs: spec.preDelayMs,
+                                },
+                              }),
+                              `3D: ${spec.label}`,
+                            )
+                          }
+                        >
+                          {spec.label}
+                        </button>
+                      );
+                    })}
                   </div>
                   <SliderControl
                     label="Глубина (Wet)"
@@ -622,6 +637,78 @@ export function PopupApp() {
                         (d) => ({ ...d, reverb: { ...d.reverb, wet } }),
                         'Reverb Wet',
                         'pop-rev',
+                      )
+                    }
+                  />
+                  <SliderControl
+                    label="Low-Cut (Срез баса)"
+                    value={studio.dsp.reverb.lowCutHz}
+                    min={20}
+                    max={1000}
+                    step={10}
+                    defaultValue={140}
+                    displayValue={
+                      studio.dsp.reverb.lowCutHz <= 20
+                        ? 'Выкл.'
+                        : formatCutoffHz(studio.dsp.reverb.lowCutHz)
+                    }
+                    onChange={(lowCutHz) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, reverb: { ...d.reverb, lowCutHz } }),
+                        'Reverb Low-Cut',
+                        'pop-rev-lc',
+                      )
+                    }
+                  />
+                  <SliderControl
+                    label="High-Cut (Damping)"
+                    value={studio.dsp.reverb.highCutHz}
+                    min={1500}
+                    max={20000}
+                    step={100}
+                    defaultValue={9500}
+                    displayValue={
+                      studio.dsp.reverb.highCutHz >= 20000
+                        ? 'Выкл.'
+                        : formatCutoffHz(studio.dsp.reverb.highCutHz)
+                    }
+                    onChange={(highCutHz) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, reverb: { ...d.reverb, highCutHz } }),
+                        'Reverb High-Cut',
+                        'pop-rev-hc',
+                      )
+                    }
+                  />
+                  <SliderControl
+                    label="Pre-Delay"
+                    value={studio.dsp.reverb.preDelayMs}
+                    min={0}
+                    max={120}
+                    step={1}
+                    defaultValue={12}
+                    displayValue={`${Math.round(studio.dsp.reverb.preDelayMs)} мс`}
+                    onChange={(preDelayMs) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, reverb: { ...d.reverb, preDelayMs } }),
+                        'Reverb Pre-Delay',
+                        'pop-rev-pd',
+                      )
+                    }
+                  />
+                  <SliderControl
+                    label="Decay (Длина хвоста)"
+                    value={studio.dsp.reverb.decaySec}
+                    min={0.3}
+                    max={5.0}
+                    step={0.1}
+                    defaultValue={1.2}
+                    displayValue={`${studio.dsp.reverb.decaySec.toFixed(1)} с`}
+                    onChange={(decaySec) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, reverb: { ...d.reverb, decaySec } }),
+                        'Reverb Decay',
+                        'pop-rev-dec',
                       )
                     }
                   />

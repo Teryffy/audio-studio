@@ -97,13 +97,21 @@ export interface DelayConfig {
   delayMs: number;
 }
 
-export type ReverbSpace = 'room' | 'studio' | 'hall' | 'concert';
+export type ReverbSpace = 'room' | 'studio' | 'plate' | 'hall' | 'concert';
 
 export interface ReverbConfig {
   enabled: boolean;
   space: ReverbSpace;
   /** Wet mix in percent (0–100). */
   wet: number;
+  /** Wet high-pass filter cutoff in Hz (20–1000) to remove bass mud from the reverb tail. */
+  lowCutHz: number;
+  /** Wet low-pass damping cutoff in Hz (1500–20000) to soften bright reverb reflections. */
+  highCutHz: number;
+  /** Pre-delay before reverb onset in ms (0–120) to keep transients and vocals crisp. */
+  preDelayMs: number;
+  /** Tail decay duration in seconds (0.3–5.0). */
+  decaySec: number;
 }
 
 export interface PitchTempoConfig {
