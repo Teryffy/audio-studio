@@ -1,8 +1,8 @@
 {
-  "name": "audio-studio",
-  "version": "1.0.0",
+  "name": "pulse-plus",
+  "version": "1.4.0",
   "private": true,
-  "description": "Audio Studio — real-time Parametric EQ, Compressor, Brickwall Limiter, Bass & Voice DSP workstation for Chromium browsers.",
+  "description": "Pulse+ — real-time 32-band Parametric EQ, Compressor, Brickwall Limiter, Bass & Voice DSP, AirPods DSP and FFT workstation for Chromium browsers.",
   "license": "MIT",
   "type": "module",
   "engines": {

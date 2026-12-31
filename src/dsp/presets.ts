@@ -161,6 +161,10 @@ export function createDefaultDspConfig(): DspConfig {
       enabled: false,
       targetLufs: -14,
     },
+    airpods: {
+      noiseMode: 'off',
+      conversationAwareness: false,
+    },
   };
 }
 
@@ -181,6 +185,30 @@ function makePreset(id: string, name: string, mutate: (dsp: DspConfig) => void):
 export const FACTORY_PRESETS: readonly AudioPreset[] = [
   makePreset('factory-flat', 'Flat (Reference)', () => {
     /* neutral reference curve */
+  }),
+  makePreset('factory-hot', 'Hot (Драйв)', (d) => {
+    d.bands = [
+      createBand(50, 5.2, 0.78, 'lowshelf'),
+      createBand(120, 3.0, 1.25, 'bell'),
+      createBand(420, -1.8, 1.3, 'bell'),
+      createBand(3200, 2.8, 1.15, 'bell'),
+      createBand(11500, 3.8, 0.71, 'highshelf'),
+    ];
+    d.bass = { enabled: true, bass: 46, subBass: 52, warmth: 38, punch: 44 };
+    d.stereo = { enabled: true, mode: 'wide', width: STEREO_MODE_WIDTH.wide };
+    d.compressor = { enabled: true, preset: 'music', ...COMPRESSOR_PRESETS.music.config };
+    d.limiter = { enabled: true, ceiling: -0.2, release: 65 };
+  }),
+  makePreset('factory-stable', 'Stable (Стабильный)', (d) => {
+    d.bands = [
+      createBand(65, 1.2, 0.71, 'lowshelf'),
+      createBand(250, -0.8, 1.1, 'bell'),
+      createBand(2200, 1.5, 1.1, 'bell'),
+      createBand(10000, 1.2, 0.71, 'highshelf'),
+    ];
+    d.compressor = { enabled: true, preset: 'streaming', ...COMPRESSOR_PRESETS.streaming.config };
+    d.loudness = { enabled: true, targetLufs: -14 };
+    d.limiter = { enabled: true, ceiling: -0.3, release: 90 };
   }),
   makePreset('factory-bass-studio', 'Bass Studio', (d) => {
     d.bands = [

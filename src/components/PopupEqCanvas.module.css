@@ -1,0 +1,48 @@
+.wrap {
+  position: relative;
+  width: 100%;
+  height: 118px;
+  border-radius: var(--as-radius-md);
+  background: var(--as-canvas-bg);
+  border: 1px solid var(--as-sep);
+  overflow: hidden;
+  user-select: none;
+  touch-action: none;
+  contain: layout style paint;
+}
+
+.canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+  cursor: pointer;
+}
+
+.badgeLeft {
+  position: absolute;
+  top: 6px;
+  left: 8px;
+  padding: 2px 7px;
+  border-radius: var(--as-radius-pill);
+  background: var(--as-glass-strong);
+  border: 1px solid var(--as-sep);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--as-text-muted);
+  pointer-events: none;
+}
+
+.badgeRight {
+  position: absolute;
+  top: 6px;
+  right: 8px;
+  padding: 2px 7px;
+  border-radius: var(--as-radius-pill);
+  background: var(--as-glass-strong);
+  border: 1px solid var(--as-sep);
+  font-family: var(--as-font-mono);
+  font-size: 10px;
+  font-weight: 600;
+  color: var(--as-accent);
+  pointer-events: none;
+}

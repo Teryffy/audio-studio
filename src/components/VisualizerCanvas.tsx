@@ -1,4 +1,4 @@
-import { useEffect, useRef, type RefObject } from 'react';
+import { useCallback, useEffect, useRef, type RefObject } from 'react';
 import type { MeterSnapshot } from '@/dsp/types';
 import { clamp, linearToDb } from '@/utils/math';
 import styles from './VisualizerCanvas.module.css';
@@ -10,32 +10,32 @@ interface Props {
 
 /**
  * Real-time 60 FPS FFT Spectrum Analyzer + Oscilloscope + Stereo Peak / GR / LUFS meters.
+ * Uses ResizeObserver + GPU scaleX meter bars and suspends rAF cleanly when detached.
  */
 export function VisualizerCanvas({ metersRef, active }: Props) {
   const fftCanvasRef = useRef<HTMLCanvasElement>(null);
   const scopeCanvasRef = useRef<HTMLCanvasElement>(null);
+  const fftSizeRef = useRef({ w: 320, h: 112, dpr: 1 });
+  const scopeSizeRef = useRef({ w: 320, h: 112, dpr: 1 });
   const barLRef = useRef<HTMLDivElement>(null);
   const barRRef = useRef<HTMLDivElement>(null);
   const lufsRef = useRef<HTMLSpanElement>(null);
   const grRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
-    let raf = 0;
-
-    const draw = () => {
-      const meters = metersRef.current;
-      const dpr = window.devicePixelRatio || 1;
+  const drawFrame = useCallback(
+    (isLive: boolean) => {
+      const meters = isLive ? metersRef.current : null;
 
       // 1. FFT Spectrum Bars
       const fftCanvas = fftCanvasRef.current;
       if (fftCanvas) {
         const ctx = fftCanvas.getContext('2d');
-        const rect = fftCanvas.getBoundingClientRect();
-        const w = Math.max(120, rect.width);
-        const h = Math.max(60, rect.height);
-        if (fftCanvas.width !== Math.round(w * dpr) || fftCanvas.height !== Math.round(h * dpr)) {
-          fftCanvas.width = Math.round(w * dpr);
-          fftCanvas.height = Math.round(h * dpr);
+        const { w, h, dpr } = fftSizeRef.current;
+        const tw = Math.round(w * dpr);
+        const th = Math.round(h * dpr);
+        if (fftCanvas.width !== tw || fftCanvas.height !== th) {
+          fftCanvas.width = tw;
+          fftCanvas.height = th;
         }
         if (ctx) {
           ctx.save();
@@ -52,7 +52,7 @@ export function VisualizerCanvas({ metersRef, active }: Props) {
           ctx.fillStyle = grad;
 
           for (let i = 0; i < count; i++) {
-            const val = active ? clamp(bins[i * step] ?? 0, 0, 1) : 0.03;
+            const val = isLive ? clamp(bins[i * step] ?? 0, 0, 1) : 0.03;
             const bh = Math.max(2, val * (h - 24));
             const x = 8 + i * (barW + 2);
             const y = h - 8 - bh;
@@ -68,22 +68,18 @@ export function VisualizerCanvas({ metersRef, active }: Props) {
       const scopeCanvas = scopeCanvasRef.current;
       if (scopeCanvas) {
         const ctx = scopeCanvas.getContext('2d');
-        const rect = scopeCanvas.getBoundingClientRect();
-        const w = Math.max(120, rect.width);
-        const h = Math.max(60, rect.height);
-        if (
-          scopeCanvas.width !== Math.round(w * dpr) ||
-          scopeCanvas.height !== Math.round(h * dpr)
-        ) {
-          scopeCanvas.width = Math.round(w * dpr);
-          scopeCanvas.height = Math.round(h * dpr);
+        const { w, h, dpr } = scopeSizeRef.current;
+        const tw = Math.round(w * dpr);
+        const th = Math.round(h * dpr);
+        if (scopeCanvas.width !== tw || scopeCanvas.height !== th) {
+          scopeCanvas.width = tw;
+          scopeCanvas.height = th;
         }
         if (ctx) {
           ctx.save();
           ctx.scale(dpr, dpr);
           ctx.clearRect(0, 0, w, h);
 
-          // Center line
           ctx.strokeStyle = 'rgba(148, 163, 184, 0.2)';
           ctx.lineWidth = 1;
           ctx.beginPath();
@@ -96,7 +92,7 @@ export function VisualizerCanvas({ metersRef, active }: Props) {
           const len = Math.max(2, wave.length);
           for (let i = 0; i < len; i++) {
             const x = (i / (len - 1)) * w;
-            const s = active ? clamp(wave[i] ?? 0, -1, 1) : 0;
+            const s = isLive ? clamp(wave[i] ?? 0, -1, 1) : 0;
             const y = h / 2 - s * (h * 0.42);
             if (i === 0) ctx.moveTo(x, y);
             else ctx.lineTo(x, y);
@@ -109,28 +105,62 @@ export function VisualizerCanvas({ metersRef, active }: Props) {
         }
       }
 
-      // 3. Peak L/R, Gain Reduction, LUFS
-      const pctL = active && meters ? clamp((linearToDb(meters.peakL) + 60) / 60, 0, 1) * 100 : 0;
-      const pctR = active && meters ? clamp((linearToDb(meters.peakR) + 60) / 60, 0, 1) * 100 : 0;
-      if (barLRef.current) barLRef.current.style.width = `${pctL.toFixed(1)}%`;
-      if (barRRef.current) barRRef.current.style.width = `${pctR.toFixed(1)}%`;
+      // 3. Peak L/R (GPU scaleX), Gain Reduction, LUFS
+      const ratioL = isLive && meters ? clamp((linearToDb(meters.peakL) + 60) / 60, 0, 1) : 0;
+      const ratioR = isLive && meters ? clamp((linearToDb(meters.peakR) + 60) / 60, 0, 1) : 0;
+      if (barLRef.current) barLRef.current.style.transform = `scaleX(${ratioL.toFixed(3)})`;
+      if (barRRef.current) barRRef.current.style.transform = `scaleX(${ratioR.toFixed(3)})`;
       if (lufsRef.current) {
         const lufs =
-          active && meters && meters.lufs > -59 ? `${meters.lufs.toFixed(1)} LUFS` : '— LUFS';
+          isLive && meters && meters.lufs > -59 ? `${meters.lufs.toFixed(1)} LUFS` : '— LUFS';
         lufsRef.current.textContent = lufs;
       }
       if (grRef.current) {
         const totalGr =
-          active && meters ? Math.min(0, meters.compReductionDb + meters.limiterReductionDb) : 0;
+          isLive && meters ? Math.min(0, meters.compReductionDb + meters.limiterReductionDb) : 0;
         grRef.current.textContent = `${totalGr.toFixed(1)} dB`;
       }
+    },
+    [metersRef],
+  );
 
-      raf = requestAnimationFrame(draw);
+  useEffect(() => {
+    const fftEl = fftCanvasRef.current;
+    const scopeEl = scopeCanvasRef.current;
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+
+    const sync = () => {
+      if (fftEl) {
+        const r = fftEl.getBoundingClientRect();
+        fftSizeRef.current = { w: Math.max(120, r.width), h: Math.max(60, r.height), dpr };
+      }
+      if (scopeEl) {
+        const r = scopeEl.getBoundingClientRect();
+        scopeSizeRef.current = { w: Math.max(120, r.width), h: Math.max(60, r.height), dpr };
+      }
+      drawFrame(active);
     };
+    sync();
 
-    raf = requestAnimationFrame(draw);
+    const ro = new ResizeObserver(sync);
+    if (fftEl) ro.observe(fftEl);
+    if (scopeEl) ro.observe(scopeEl);
+    return () => ro.disconnect();
+  }, [active, drawFrame]);
+
+  useEffect(() => {
+    if (!active) {
+      drawFrame(false);
+      return;
+    }
+    let raf = 0;
+    const loop = () => {
+      drawFrame(true);
+      raf = requestAnimationFrame(loop);
+    };
+    raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [metersRef, active]);
+  }, [active, drawFrame]);
 
   return (
     <div className={styles.panel}>

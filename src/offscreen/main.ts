@@ -58,8 +58,10 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
 });
 
 /**
- * Streams 60 FPS FFT + Oscilloscope + Dynamics meter snapshots directly to
- * connected popup/options ports using requestAnimationFrame.
+ * Streams live 60 FPS FFT + Oscilloscope + Dynamics meter snapshots to connected UI ports.
+ *
+ * IMPORTANT: Uses `setInterval` (NOT `requestAnimationFrame`), because Chromium suspends
+ * `requestAnimationFrame` to 0 FPS inside invisible Offscreen Documents.
  */
 interface Subscriber {
   port: chrome.runtime.Port;
@@ -69,15 +71,21 @@ interface Subscriber {
 }
 
 const subscribers = new Set<Subscriber>();
-let rafId = 0;
+let timerId: number | null = null;
 
-function tick(now: number): void {
+function tick(): void {
   if (subscribers.size === 0) {
-    rafId = 0;
+    if (timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+    }
     return;
   }
-  for (const sub of subscribers) {
-    const interval = sub.fps === 30 ? 32 : 15;
+
+  const now = performance.now();
+  for (const sub of [...subscribers]) {
+    if (sub.tabId < 0) continue;
+    const interval = sub.fps === 30 ? 30 : 14;
     if (now - sub.lastSent < interval) continue;
     const snapshot = engine.sampleMeters(sub.tabId);
     if (!snapshot) continue;
@@ -89,12 +97,11 @@ function tick(now: number): void {
       subscribers.delete(sub);
     }
   }
-  rafId = requestAnimationFrame(tick);
 }
 
 function ensureLoop(): void {
-  if (!rafId && subscribers.size > 0) {
-    rafId = requestAnimationFrame(tick);
+  if (timerId === null && subscribers.size > 0) {
+    timerId = window.setInterval(tick, 16);
   }
 }
 
@@ -108,11 +115,17 @@ chrome.runtime.onConnect.addListener((port) => {
     if (parsed.type === 'subscribe' && typeof parsed.tabId === 'number') {
       sub.tabId = parsed.tabId;
       sub.fps = parsed.fps === 30 ? 30 : 60;
+      sub.lastSent = 0;
       ensureLoop();
+      tick();
     }
   });
 
   port.onDisconnect.addListener(() => {
     subscribers.delete(sub);
+    if (subscribers.size === 0 && timerId !== null) {
+      window.clearInterval(timerId);
+      timerId = null;
+    }
   });
 });

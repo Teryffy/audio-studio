@@ -85,6 +85,14 @@ export interface LoudnessConfig {
   targetLufs: number;
 }
 
+export type AirPodsNoiseMode = 'off' | 'transparency' | 'adaptive' | 'anc';
+
+export interface AirPodsConfig {
+  noiseMode: AirPodsNoiseMode;
+  /** Browser-side Conversation Awareness (voice-activity ducking / speech comfort). */
+  conversationAwareness: boolean;
+}
+
 export interface DspConfig {
   bypassed: boolean;
   /** Master input trim in dB (-18 to +18). */
@@ -99,6 +107,7 @@ export interface DspConfig {
   voice: VoiceConfig;
   stereo: StereoConfig;
   loudness: LoudnessConfig;
+  airpods: AirPodsConfig;
 }
 
 export interface AudioPreset {

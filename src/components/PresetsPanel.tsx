@@ -150,11 +150,11 @@ export function PresetsPanel({
             className={styles.btn}
             onClick={() => {
               const list = customPresets.length > 0 ? customPresets : presets;
-              downloadJson('audio-studio-presets.json', exportPresetsAsStudioJson(list));
+              downloadJson('pulse-plus-presets.json', exportPresetsAsStudioJson(list));
             }}
           >
             <Download size={14} />
-            Экспорт Studio
+            Экспорт Pulse+
           </button>
           <button
             type="button"
@@ -212,7 +212,7 @@ export function PresetsPanel({
                       {earsOk && preset.source !== 'ears' && (
                         <span className={styles.tag}>Ears-совм.</span>
                       )}
-                      {preset.builtIn && <span className={styles.tag}>Studio</span>}
+                      {preset.builtIn && <span className={styles.tag}>Pulse+</span>}
                     </button>
 
                     {!preset.builtIn && (
@@ -368,7 +368,7 @@ export function PresetsPanel({
                 void (async () => {
                   const json = await onExportFullBackup();
                   downloadJson(
-                    `audio-studio-backup-${new Date().toISOString().slice(0, 10)}.json`,
+                    `pulse-plus-backup-${new Date().toISOString().slice(0, 10)}.json`,
                     json,
                   );
                 })();

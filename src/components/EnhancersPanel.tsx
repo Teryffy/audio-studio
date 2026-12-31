@@ -1,11 +1,20 @@
+import { useEffect, useState } from 'react';
+import { Headphones } from 'lucide-react';
 import { STEREO_MODE_WIDTH } from '@/dsp/presets';
 import type {
+  AirPodsConfig,
+  AirPodsNoiseMode,
   BassConfig,
   LoudnessConfig,
   StereoConfig,
   StereoMode,
   VoiceConfig,
 } from '@/dsp/types';
+import {
+  detectAirPodsDevice,
+  ensureMicPermissionForConversation,
+  type DetectedAirPods,
+} from '@/services/airpods';
 import { SliderControl } from './SliderControl';
 import { Toggle } from './Toggle';
 import styles from './EnhancersPanel.module.css';
@@ -15,10 +24,13 @@ interface Props {
   voice: VoiceConfig;
   stereo: StereoConfig;
   loudness: LoudnessConfig;
+  airpods: AirPodsConfig;
   onChangeBass: (patch: Partial<BassConfig>, label: string, key?: string) => void;
   onChangeVoice: (patch: Partial<VoiceConfig>, label: string, key?: string) => void;
   onChangeStereo: (patch: Partial<StereoConfig>, label: string, key?: string) => void;
   onChangeLoudness: (patch: Partial<LoudnessConfig>, label: string, key?: string) => void;
+  onChangeAirPods: (patch: Partial<AirPodsConfig>, label: string) => void;
+  onError?: (msg: string) => void;
 }
 
 const STEREO_MODES: readonly { id: StereoMode; label: string }[] = [
@@ -28,16 +40,54 @@ const STEREO_MODES: readonly { id: StereoMode; label: string }[] = [
   { id: 'ultra-wide', label: 'Ultra Wide' },
 ];
 
+const AIRPODS_MODES: readonly { id: AirPodsNoiseMode; label: string }[] = [
+  { id: 'off', label: 'Выкл.' },
+  { id: 'transparency', label: 'Прозрачность' },
+  { id: 'adaptive', label: 'Адаптивность' },
+  { id: 'anc', label: 'Шумоподавление' },
+];
+
 export function EnhancersPanel({
   bass,
   voice,
   stereo,
   loudness,
+  airpods,
   onChangeBass,
   onChangeVoice,
   onChangeStereo,
   onChangeLoudness,
+  onChangeAirPods,
+  onError,
 }: Props) {
+  const [device, setDevice] = useState<DetectedAirPods>({ detected: false, label: null });
+
+  useEffect(() => {
+    let alive = true;
+    void detectAirPodsDevice().then((res) => {
+      if (alive) setDevice(res);
+    });
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  const handleConversationToggle = (enabled: boolean) => {
+    if (!enabled) {
+      onChangeAirPods({ conversationAwareness: false }, 'Распознавание разговора: Выкл.');
+      return;
+    }
+    void (async () => {
+      const ok = await ensureMicPermissionForConversation();
+      onChangeAirPods({ conversationAwareness: true }, 'Распознавание разговора: Вкл.');
+      if (!ok) {
+        onError?.(
+          'Доступ к микрофону отклонён: для автоприглушения при вашей речи разрешите микрофон для Pulse+.',
+        );
+      }
+    })();
+  };
+
   return (
     <div className={styles.grid}>
       {/* Bass Processor */}
@@ -266,6 +316,59 @@ export function EnhancersPanel({
             onChangeLoudness({ targetLufs }, 'Loudness Target', 'loud-target')
           }
         />
+      </section>
+
+      {/* AirPods DSP & Conversation Awareness */}
+      <section className={`${styles.card} ${styles.cardWide}`}>
+        <div className={styles.header}>
+          <div>
+            <h3 className={styles.title}>AirPods DSP — Управление шумом и разговор</h3>
+            <span className={styles.sub}>
+              Акустическая коррекция под режимы AirPods и автоприглушение при вашей речи
+            </span>
+          </div>
+          <span
+            className={`${styles.deviceBadge} ${device.detected ? styles.deviceBadgeActive : ''}`}
+          >
+            <Headphones size={13} />
+            {device.label ?? 'Аудиоустройство по умолчанию'}
+          </span>
+        </div>
+
+        <div className={styles.modeBar} role="group" aria-label="Управление шумом AirPods">
+          {AIRPODS_MODES.map((m) => (
+            <button
+              key={m.id}
+              type="button"
+              className={styles.modeBtn}
+              aria-pressed={airpods.noiseMode === m.id}
+              onClick={() => onChangeAirPods({ noiseMode: m.id }, `AirPods: ${m.label}`)}
+            >
+              {m.label}
+            </button>
+          ))}
+        </div>
+
+        <div className={styles.rowBetween}>
+          <div>
+            <div style={{ fontWeight: 600, fontSize: 13 }}>Распознавание разговора</div>
+            <div className={styles.sub}>
+              Плавно приглушает звук вкладки (−15 dB), когда вы начинаете говорить в микрофон
+            </div>
+          </div>
+          <Toggle
+            checked={airpods.conversationAwareness}
+            ariaLabel="Включить распознавание разговора"
+            onChange={handleConversationToggle}
+          />
+        </div>
+
+        <p className={styles.note}>
+          Ограничение Chromium/macOS: браузерные расширения не имеют доступа к закрытому Bluetooth
+          протоколу Apple AAP, поэтому аппаратный чип шумоподавления AirPods переключается через
+          Пункт управления macOS. Внутри браузера Pulse+ применяет соответствующий акустический
+          DSP-профиль и реальное автоприглушение звука по микрофону.
+        </p>
       </section>
     </div>
   );

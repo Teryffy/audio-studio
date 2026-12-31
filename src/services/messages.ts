@@ -69,7 +69,7 @@ export function errorMessage(error: unknown): string {
 }
 
 function unwrap<T>(res: Envelope<T> | undefined): T {
-  if (!res) throw new Error('Нет ответа от сервиса Audio Studio.');
+  if (!res) throw new Error('Нет ответа от сервиса Pulse+.');
   if (!res.ok) throw new Error(res.error);
   return res.data;
 }

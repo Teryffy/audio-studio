@@ -15,6 +15,7 @@ import {
   getAllPresets,
   importFullSettingsBackup,
   loadStudioState,
+  saveCurrentDsp,
   saveStudioState,
   watchStudioState,
   type StudioPreferences,
@@ -197,19 +198,16 @@ export function useAudioStudio(explicitTabId?: number) {
       setDsp(nextDsp);
       if (presetId !== undefined) setActivePresetId(presetId);
 
+      // Persist immediately (only DSP + activePresetId) so closing the popup never drops edits
+      // or clobbers customPresets/siteProfiles before initial load finishes.
+      void saveCurrentDsp(nextDsp, presetId);
+
       if (selectedTabId !== null) {
         void sendToBackground('tab:update-dsp', {
           tabId: selectedTabId,
           dsp: nextDsp,
           activePresetId: presetId,
         });
-      } else if (studioRef.current.preferences.autoSave) {
-        const nextStudio: StudioState = {
-          ...studioRef.current,
-          currentDsp: nextDsp,
-          ...(presetId !== undefined && { activePresetId: presetId }),
-        };
-        void saveStudioState(nextStudio);
       }
     },
     [selectedTabId],
@@ -220,10 +218,12 @@ export function useAudioStudio(explicitTabId?: number) {
       setDsp((prev) => {
         const next = updater(structuredClone(prev));
         history.push(next, label, coalesceKey);
+
+        // Immediately write currentDsp to chrome.storage.local/sync so settings survive popup close.
+        void saveCurrentDsp(next);
+
         if (selectedTabId !== null) {
           void sendToBackground('tab:update-dsp', { tabId: selectedTabId, dsp: next });
-        } else if (studioRef.current.preferences.autoSave) {
-          void saveStudioState({ ...studioRef.current, currentDsp: next });
         }
         return next;
       });
@@ -231,10 +231,34 @@ export function useAudioStudio(explicitTabId?: number) {
     [history, selectedTabId],
   );
 
+  const saveCurrentNow = useCallback(async () => {
+    const cur = studioRef.current;
+    // If a custom preset is active, update its saved DSP too; always persist currentDsp.
+    const nextCustom = cur.customPresets.map((p) =>
+      p.id === activePresetId ? { ...p, dsp: structuredClone(dsp), updatedAt: Date.now() } : p,
+    );
+    const nextState: StudioState = {
+      ...cur,
+      activePresetId,
+      currentDsp: structuredClone(dsp),
+      customPresets: nextCustom,
+    };
+    await saveStudioState(nextState);
+    setStudio(nextState);
+    if (selectedTabId !== null) {
+      await sendToBackground('tab:update-dsp', {
+        tabId: selectedTabId,
+        dsp,
+        activePresetId,
+      }).catch(() => undefined);
+    }
+    flashNotice('Настройки сохранены (автосохранение активно)');
+  }, [activePresetId, dsp, selectedTabId, flashNotice]);
+
   const attachTab = useCallback(async () => {
     if (selectedTabId === null) {
       setError(
-        'Откройте вкладку со звуком (YouTube, Spotify, SoundCloud, Twitch) и нажмите на иконку Audio Studio.',
+        'Откройте вкладку со звуком (YouTube, Spotify, SoundCloud, Twitch) и нажмите на иконку Pulse+.',
       );
       return;
     }
@@ -375,7 +399,7 @@ export function useAudioStudio(explicitTabId?: number) {
         );
         pushDspLive(cloned, first.id);
       }
-      const label = bundle.format === 'ears' ? 'формата Ears' : 'Audio Studio';
+      const label = bundle.format === 'ears' ? 'формата Ears' : 'Pulse+';
       flashNotice(`Импортировано пресетов (${label}): ${bundle.presets.length}`);
       return bundle;
     },
@@ -487,6 +511,7 @@ export function useAudioStudio(explicitTabId?: number) {
     attachTab,
     detachTab,
     updateDsp,
+    saveCurrentNow,
     selectPreset,
     saveNewPreset,
     renamePreset,

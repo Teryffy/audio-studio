@@ -73,7 +73,7 @@ async function resolveInitialDspForHost(host: string): Promise<{
 }> {
   const state = await loadStudioState();
   const siteProfile = host ? state.siteProfiles[host] : undefined;
-  if (siteProfile?.enabled) {
+  if (siteProfile?.enabled && siteProfile.presetId !== state.activePresetId) {
     const preset = findPresetById(state.customPresets, siteProfile.presetId);
     if (preset) {
       return { dsp: structuredClone(preset.dsp), activePresetId: preset.id };
@@ -223,7 +223,7 @@ async function toggleBypassOnTab(tabId: number): Promise<AttachedTabInfo> {
   const info = await buildTabInfo(tabId);
   if (!info.attached) {
     const attached = await attachTab(tabId);
-    await notifyTabHud(tabId, 'Audio Studio включён', 'DSP активен на этой вкладке', true);
+    await notifyTabHud(tabId, 'Pulse+ включён', 'DSP активен на этой вкладке', true);
     return attached;
   }
   const nextDsp: DspConfig = { ...info.dsp, bypassed: !info.dsp.bypassed };
@@ -322,14 +322,12 @@ chrome.commands.onCommand.addListener((command, tab) => {
         await notifyTabHud(
           tabId,
           `Пресет: ${nextPreset.name}`,
-          info.attached
-            ? 'Применено в реальном времени'
-            : 'Откройте Audio Studio для активации вкладки',
+          info.attached ? 'Применено в реальном времени' : 'Откройте Pulse+ для активации вкладки',
           info.attached && !nextPreset.dsp.bypassed,
         );
       }
     } catch (error) {
-      console.warn('[Audio Studio] Command failed:', error);
+      console.warn('[Pulse+] Command failed:', error);
     }
   })();
 });

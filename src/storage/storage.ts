@@ -195,7 +195,7 @@ export async function importFullSettingsBackup(rawJson: string): Promise<StudioS
     !('customPresets' in rawState) &&
     !('siteProfiles' in rawState)
   ) {
-    throw new Error('В файле не найдены настройки Audio Studio.');
+    throw new Error('В файле не найдены настройки Pulse+.');
   }
 
   const defaults = createDefaultStudioState();

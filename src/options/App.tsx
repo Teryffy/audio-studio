@@ -8,6 +8,7 @@ import {
   Radio,
   Redo2,
   RotateCcw,
+  Save,
   Sliders,
   Sparkles,
   Sun,
@@ -99,11 +100,11 @@ export function App() {
           <div className={styles.brandGroup}>
             <img src={brandSvg} alt="" className={styles.logo} />
             <div>
-              <h1 className={styles.title}>Audio Studio</h1>
+              <h1 className={styles.title}>Pulse+</h1>
               <div className={styles.subtitle}>
                 {attached
                   ? `Подключено: ${siteDisplayName(host)} · ${studio.tabInfo?.title.slice(0, 42) ?? ''}`
-                  : 'Откройте вкладку со звуком и подключите через иконку Audio Studio'}
+                  : 'Откройте вкладку со звуком и подключите через иконку Pulse+'}
               </div>
             </div>
           </div>
@@ -155,6 +156,16 @@ export function App() {
               onClick={studio.performRedo}
             >
               <Redo2 size={14} />
+            </button>
+
+            <button
+              type="button"
+              className={styles.btn}
+              title="Сохранить текущие настройки"
+              onClick={() => void studio.saveCurrentNow()}
+            >
+              <Save size={14} />
+              Сохранить
             </button>
 
             <button
@@ -214,9 +225,9 @@ export function App() {
           <div className={`${styles.banner} ${styles.bannerInfo}`}>
             <span>
               Чтобы обработать звук вкладки (YouTube, SoundCloud, Spotify, Twitch, Netflix), нажмите
-              на иконку <strong>Audio Studio</strong> на панели браузера на нужной вкладке или
-              нажмите <span className={styles.kbd}>Alt + Shift + E</span>. Все настройки здесь
-              сохраняются автоматически.
+              на иконку <strong>Pulse+</strong> на панели браузера на нужной вкладке или нажмите{' '}
+              <span className={styles.kbd}>Alt + Shift + E</span>. Все настройки сохраняются
+              автоматически.
             </span>
           </div>
         )}
@@ -291,6 +302,7 @@ export function App() {
           <EqCanvas
             bands={studio.dsp.bands}
             eqEnabled={studio.dsp.eqEnabled && !studio.dsp.bypassed}
+            active={attached && !studio.dsp.bypassed}
             selectedBandId={effectiveBandId}
             metersRef={studio.metersRef}
             onSelectBand={setSelectedBandId}
@@ -334,7 +346,7 @@ export function App() {
             onClick={() => setActiveTab('enhancers')}
           >
             <Sparkles size={15} />
-            Bass, Voice, Stereo &amp; Loudness
+            Bass, Voice, Stereo &amp; AirPods
           </button>
           <button
             type="button"
@@ -371,6 +383,7 @@ export function App() {
             voice={studio.dsp.voice}
             stereo={studio.dsp.stereo}
             loudness={studio.dsp.loudness}
+            airpods={studio.dsp.airpods}
             onChangeBass={(patch, label, key) =>
               studio.updateDsp((d) => ({ ...d, bass: { ...d.bass, ...patch } }), label, key)
             }
@@ -383,6 +396,10 @@ export function App() {
             onChangeLoudness={(patch, label, key) =>
               studio.updateDsp((d) => ({ ...d, loudness: { ...d.loudness, ...patch } }), label, key)
             }
+            onChangeAirPods={(patch, label) =>
+              studio.updateDsp((d) => ({ ...d, airpods: { ...d.airpods, ...patch } }), label)
+            }
+            onError={studio.setError}
           />
         )}
 
@@ -415,7 +432,7 @@ export function App() {
             <span className={styles.kbd}>Alt+Shift+,</span> — переключение пресетов ·{' '}
             <span className={styles.kbd}>Ctrl/Cmd+Z</span> — Undo/Redo
           </span>
-          <span>Audio Studio v1.0 · Web Audio API + AudioWorklet</span>
+          <span>Pulse+ v1.4.0 · Web Audio API + AudioWorklet</span>
         </footer>
       </div>
     </div>

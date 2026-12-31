@@ -1,5 +1,5 @@
 /*
- * Audio Studio — Liquid Glass design tokens inspired by macOS Tahoe.
+ * Pulse+ — Liquid Glass design tokens inspired by macOS Tahoe.
  * Supports automatic Light/Dark mode and crisp audio metering readouts.
  */
 
@@ -166,9 +166,18 @@ body {
   font-size: 13.5px;
   line-height: 1.45;
   color: var(--as-text);
-  background: var(--as-bg);
-  background-attachment: fixed;
+  background: transparent;
   -webkit-font-smoothing: antialiased;
+}
+
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--as-bg);
+  pointer-events: none;
+  transform: translateZ(0);
 }
 
 :focus-visible {

@@ -14,9 +14,9 @@
 
 .topbar {
   border-radius: var(--as-radius-xl);
-  background: var(--as-glass);
-  backdrop-filter: blur(32px) saturate(195%);
-  -webkit-backdrop-filter: blur(32px) saturate(195%);
+  background: var(--as-glass-strong);
+  backdrop-filter: blur(18px) saturate(165%);
+  -webkit-backdrop-filter: blur(18px) saturate(165%);
   border: 1px solid var(--as-border);
   box-shadow: var(--as-shadow-md), var(--as-specular);
   padding: 12px 16px;
@@ -25,6 +25,7 @@
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
+  contain: layout style;
 }
 
 .brandGroup {
@@ -130,15 +131,14 @@
 
 .mainRack {
   border-radius: var(--as-radius-xl);
-  background: var(--as-glass);
-  backdrop-filter: blur(30px) saturate(195%);
-  -webkit-backdrop-filter: blur(30px) saturate(195%);
+  background: var(--as-glass-strong);
   border: 1px solid var(--as-border);
   box-shadow: var(--as-shadow-lg), var(--as-specular);
   padding: 16px 18px;
   display: flex;
   flex-direction: column;
   gap: 14px;
+  contain: layout style;
 }
 
 .rackHead {

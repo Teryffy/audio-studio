@@ -183,6 +183,7 @@ export function normalizeDspConfig(raw: unknown): DspConfig {
   mergeObj(base.voice, raw.voice);
   mergeObj(base.stereo, raw.stereo);
   mergeObj(base.loudness, raw.loudness);
+  mergeObj(base.airpods, raw.airpods);
   return base;
 }
 
