@@ -3,11 +3,20 @@ import { createDefaultDspConfig } from '@/dsp/presets';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
+export interface NightScheduleConfig {
+  enabled: boolean;
+  /** Local hour (0–23) when Night Mode activates automatically. */
+  startHour: number;
+  /** Local hour (0–23) when daytime preset restores automatically. */
+  endHour: number;
+}
+
 export interface StudioPreferences {
   theme: ThemeMode;
   autoSave: boolean;
   showHudToasts: boolean;
   visualizerFps: 30 | 60;
+  nightSchedule: NightScheduleConfig;
 }
 
 export interface StudioState {
@@ -24,6 +33,11 @@ export const DEFAULT_PREFERENCES: StudioPreferences = {
   autoSave: true,
   showHudToasts: true,
   visualizerFps: 60,
+  nightSchedule: {
+    enabled: false,
+    startHour: 23,
+    endHour: 7,
+  },
 };
 
 export function createDefaultStudioState(): StudioState {
@@ -33,6 +47,6 @@ export function createDefaultStudioState(): StudioState {
     currentDsp: createDefaultDspConfig(),
     customPresets: [],
     siteProfiles: {},
-    preferences: { ...DEFAULT_PREFERENCES },
+    preferences: structuredClone(DEFAULT_PREFERENCES),
   };
 }

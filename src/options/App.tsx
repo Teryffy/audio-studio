@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import {
   Activity,
+  Circle,
   FolderKanban,
+  Headphones,
   Monitor,
   Moon,
   Power,
@@ -11,6 +13,7 @@ import {
   Save,
   Sliders,
   Sparkles,
+  Square,
   Sun,
   Undo2,
 } from 'lucide-react';
@@ -21,6 +24,7 @@ import { EnhancersPanel } from '@/components/EnhancersPanel';
 import { EqCanvas } from '@/components/EqCanvas';
 import { PresetsPanel } from '@/components/PresetsPanel';
 import { SliderControl } from '@/components/SliderControl';
+import { SpaceAndToolsPanel } from '@/components/SpaceAndToolsPanel';
 import { Toggle } from '@/components/Toggle';
 import { VisualizerCanvas } from '@/components/VisualizerCanvas';
 import { createBand, createDefaultBands } from '@/dsp/presets';
@@ -31,7 +35,7 @@ import type { ThemeMode } from '@/storage/schema';
 import { formatDb, MAX_EQ_BANDS } from '@/utils/math';
 import styles from './App.module.css';
 
-type RackTab = 'dynamics' | 'enhancers' | 'presets';
+type RackTab = 'dynamics' | 'enhancers' | 'space' | 'presets';
 
 function parseQueryTabId(): number | undefined {
   const raw = new URLSearchParams(window.location.search).get('tabId');
@@ -160,6 +164,31 @@ export function App() {
 
             <button
               type="button"
+              className={`${styles.btn} ${studio.abSlot === 'A' ? styles.btnPrimary : ''}`}
+              title="Слот сравнения A"
+              onClick={() => studio.switchAbSlot('A')}
+            >
+              A
+            </button>
+            <button
+              type="button"
+              className={`${styles.btn} ${studio.abSlot === 'B' ? styles.btnPrimary : ''}`}
+              title="Слот сравнения B"
+              onClick={() => studio.switchAbSlot('B')}
+            >
+              B
+            </button>
+            <button
+              type="button"
+              className={styles.btn}
+              title={`Скопировать ${studio.abSlot} в ${studio.abSlot === 'A' ? 'B' : 'A'}`}
+              onClick={studio.copyAbSlot}
+            >
+              {studio.abSlot}→{studio.abSlot === 'A' ? 'B' : 'A'}
+            </button>
+
+            <button
+              type="button"
               className={styles.btn}
               title="Сохранить текущие настройки"
               onClick={() => void studio.saveCurrentNow()}
@@ -185,6 +214,23 @@ export function App() {
 
             {attached ? (
               <>
+                <button
+                  type="button"
+                  className={`${styles.btn} ${studio.recording ? styles.btnDanger : ''}`}
+                  title={
+                    studio.recording
+                      ? 'Остановить запись и сохранить .webm'
+                      : 'Записать обработанный звук вкладки'
+                  }
+                  onClick={() => void studio.toggleRecording()}
+                >
+                  {studio.recording ? (
+                    <Square size={12} fill="currentColor" />
+                  ) : (
+                    <Circle size={12} fill="currentColor" />
+                  )}
+                  {studio.recording ? 'Стоп REC' : 'REC'}
+                </button>
                 <button
                   type="button"
                   className={`${styles.btn} ${studio.dsp.bypassed ? '' : styles.btnActive}`}
@@ -352,6 +398,16 @@ export function App() {
             type="button"
             role="tab"
             className={styles.tabBtn}
+            aria-selected={activeTab === 'space'}
+            onClick={() => setActiveTab('space')}
+          >
+            <Headphones size={15} />
+            AutoEQ, 3D, Pitch, Delay &amp; REC
+          </button>
+          <button
+            type="button"
+            role="tab"
+            className={styles.tabBtn}
             aria-selected={activeTab === 'presets'}
             onClick={() => setActiveTab('presets')}
           >
@@ -403,6 +459,44 @@ export function App() {
           />
         )}
 
+        {activeTab === 'space' && (
+          <SpaceAndToolsPanel
+            autoeq={studio.dsp.autoeq}
+            reverb={studio.dsp.reverb}
+            pitch={studio.dsp.pitch}
+            delay={studio.dsp.delay}
+            balance={studio.dsp.balance}
+            volumePct={studio.dsp.volumePct}
+            nightSchedule={studio.studio.preferences.nightSchedule}
+            recording={studio.recording}
+            attached={attached}
+            onChangeAutoEq={(patch, label) =>
+              studio.updateDsp((d) => ({ ...d, autoeq: { ...d.autoeq, ...patch } }), label)
+            }
+            onChangeReverb={(patch, label, key) =>
+              studio.updateDsp((d) => ({ ...d, reverb: { ...d.reverb, ...patch } }), label, key)
+            }
+            onChangePitch={(patch, label, key) =>
+              studio.updateDsp((d) => ({ ...d, pitch: { ...d.pitch, ...patch } }), label, key)
+            }
+            onChangeDelay={(patch, label, key) =>
+              studio.updateDsp((d) => ({ ...d, delay: { ...d.delay, ...patch } }), label, key)
+            }
+            onChangeBalance={(balance) =>
+              studio.updateDsp((d) => ({ ...d, balance }), 'Stereo Balance', 'bal-lr')
+            }
+            onChangeVolume={(volumePct) =>
+              studio.updateDsp((d) => ({ ...d, volumePct }), 'Tab Volume', 'tab-vol')
+            }
+            onChangeNightSchedule={(patch) =>
+              void studio.updatePreferences({
+                nightSchedule: { ...studio.studio.preferences.nightSchedule, ...patch },
+              })
+            }
+            onToggleRecording={() => void studio.toggleRecording()}
+          />
+        )}
+
         {activeTab === 'presets' && (
           <PresetsPanel
             presets={studio.allPresets}
@@ -432,7 +526,7 @@ export function App() {
             <span className={styles.kbd}>Alt+Shift+,</span> — переключение пресетов ·{' '}
             <span className={styles.kbd}>Ctrl/Cmd+Z</span> — Undo/Redo
           </span>
-          <span>Pulse+ v1.4.0 · Web Audio API + AudioWorklet</span>
+          <span>Pulse+ v2.0.0 · Web Audio API + AudioWorklet</span>
         </footer>
       </div>
     </div>

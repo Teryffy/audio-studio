@@ -125,6 +125,8 @@ export function createDefaultDspConfig(): DspConfig {
     bypassed: false,
     preampDb: 0,
     outputGainDb: 0,
+    volumePct: 100,
+    balance: 0,
     eqEnabled: true,
     bands: createDefaultBands(),
     compressor: {
@@ -164,6 +166,24 @@ export function createDefaultDspConfig(): DspConfig {
     airpods: {
       noiseMode: 'off',
       conversationAwareness: false,
+    },
+    autoeq: {
+      enabled: false,
+      modelId: 'airpods-pro-2',
+    },
+    delay: {
+      enabled: false,
+      delayMs: 0,
+    },
+    reverb: {
+      enabled: false,
+      space: 'room',
+      wet: 22,
+    },
+    pitch: {
+      enabled: false,
+      semitones: 0,
+      tempo: 1,
     },
   };
 }

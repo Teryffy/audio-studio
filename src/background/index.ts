@@ -3,9 +3,12 @@ import {
   errorMessage,
   sendToOffscreen,
   type AttachedTabInfo,
+  type AudibleTabInfo,
   type BackgroundRequest,
   type Envelope,
   type HudToastMessage,
+  type RecordingResult,
+  type TempoControlMessage,
 } from '@/services/messages';
 import { extractSiteHost } from '@/services/siteMatcher';
 import {
@@ -25,7 +28,14 @@ interface CapturedTabRecord {
   state: 'starting' | 'active' | 'stopping';
 }
 
+interface NightRuntimeMeta {
+  active: boolean;
+  previousPresetId: string;
+}
+
 const SESSION_KEY = 'capturedTabs';
+const NIGHT_META_KEY = 'pulseNightMeta';
+const NIGHT_ALARM_NAME = 'pulse-night-schedule';
 
 async function readSessionMap(): Promise<Record<string, CapturedTabRecord>> {
   const stored = await chrome.storage.session.get(SESSION_KEY);
@@ -36,10 +46,20 @@ async function writeSessionMap(map: Record<string, CapturedTabRecord>): Promise<
   await chrome.storage.session.set({ [SESSION_KEY]: map });
 }
 
-async function updateBadge(tabId: number, attached: boolean, bypassed: boolean): Promise<void> {
+async function updateBadge(
+  tabId: number,
+  attached: boolean,
+  bypassed: boolean,
+  recording = false,
+): Promise<void> {
   try {
     if (!attached) {
       await chrome.action.setBadgeText({ tabId, text: '' });
+      return;
+    }
+    if (recording) {
+      await chrome.action.setBadgeText({ tabId, text: 'REC' });
+      await chrome.action.setBadgeBackgroundColor({ tabId, color: '#ff3b30' });
       return;
     }
     await chrome.action.setBadgeText({ tabId, text: bypassed ? 'OFF' : 'DSP' });
@@ -59,6 +79,12 @@ async function notifyTabHud(tabId: number, title: string, subtitle: string, acti
   await chrome.tabs.sendMessage(tabId, msg).catch(() => undefined);
 }
 
+async function syncTabTempo(tabId: number, dsp: DspConfig): Promise<void> {
+  const tempo = !dsp.bypassed && dsp.pitch.enabled ? dsp.pitch.tempo : 1;
+  const msg: TempoControlMessage = { event: 'audio-studio:tempo', tempo };
+  await chrome.tabs.sendMessage(tabId, msg).catch(() => undefined);
+}
+
 async function getTabMeta(tabId: number): Promise<{ host: string; title: string }> {
   const tab = await chrome.tabs.get(tabId).catch(() => null);
   return {
@@ -67,11 +93,86 @@ async function getTabMeta(tabId: number): Promise<{ host: string; title: string 
   };
 }
 
+function isInNightWindow(hour: number, startHour: number, endHour: number): boolean {
+  if (startHour === endHour) return true;
+  if (startHour < endHour) return hour >= startHour && hour < endHour;
+  return hour >= startHour || hour < endHour;
+}
+
+async function evaluateNightSchedule(): Promise<void> {
+  const state = await loadStudioState();
+  const sched = state.preferences.nightSchedule;
+  const stored = await chrome.storage.local.get(NIGHT_META_KEY);
+  const meta = (stored[NIGHT_META_KEY] as NightRuntimeMeta | undefined) ?? {
+    active: false,
+    previousPresetId: 'factory-flat',
+  };
+
+  if (!sched.enabled) {
+    if (meta.active) {
+      await chrome.storage.local.set({ [NIGHT_META_KEY]: { ...meta, active: false } });
+    }
+    return;
+  }
+
+  const nowHour = new Date().getHours();
+  const shouldBeNight = isInNightWindow(nowHour, sched.startHour, sched.endHour);
+
+  if (shouldBeNight && !meta.active) {
+    const prevId =
+      state.activePresetId !== 'factory-night' ? state.activePresetId : meta.previousPresetId;
+    await chrome.storage.local.set({
+      [NIGHT_META_KEY]: { active: true, previousPresetId: prevId },
+    });
+    const nightPreset = findPresetById(state.customPresets, 'factory-night');
+    if (nightPreset) {
+      const sessions = await readSessionMap();
+      for (const rec of Object.values(sessions)) {
+        if (rec.state === 'active') {
+          await applyPresetToTab(rec.tabId, nightPreset.id);
+          await notifyTabHud(
+            rec.tabId,
+            'Ночной режим (по расписанию)',
+            'Включён Night Mode + Brickwall Limiter',
+            true,
+          );
+        }
+      }
+      await saveCurrentDsp(structuredClone(nightPreset.dsp), nightPreset.id);
+    }
+  } else if (!shouldBeNight && meta.active) {
+    await chrome.storage.local.set({ [NIGHT_META_KEY]: { ...meta, active: false } });
+    const restore = findPresetById(state.customPresets, meta.previousPresetId);
+    if (restore) {
+      const sessions = await readSessionMap();
+      for (const rec of Object.values(sessions)) {
+        if (rec.state === 'active') {
+          await applyPresetToTab(rec.tabId, restore.id);
+          await notifyTabHud(
+            rec.tabId,
+            'Дневной режим восстановлен',
+            `Возвращён пресет «${restore.name}»`,
+            true,
+          );
+        }
+      }
+      await saveCurrentDsp(structuredClone(restore.dsp), restore.id);
+    }
+  }
+}
+
 async function resolveInitialDspForHost(host: string): Promise<{
   dsp: DspConfig;
   activePresetId: string;
 }> {
   const state = await loadStudioState();
+  const sched = state.preferences.nightSchedule;
+  if (sched.enabled && isInNightWindow(new Date().getHours(), sched.startHour, sched.endHour)) {
+    const nightPreset = findPresetById(state.customPresets, 'factory-night');
+    if (nightPreset) {
+      return { dsp: structuredClone(nightPreset.dsp), activePresetId: nightPreset.id };
+    }
+  }
   const siteProfile = host ? state.siteProfiles[host] : undefined;
   if (siteProfile?.enabled && siteProfile.presetId !== state.activePresetId) {
     const preset = findPresetById(state.customPresets, siteProfile.presetId);
@@ -90,8 +191,8 @@ async function buildTabInfo(tabId: number): Promise<AttachedTabInfo> {
   ]);
   const rec = sessions[String(tabId)];
   let attached = rec?.state === 'active';
+  let recording = false;
 
-  // Cross-check with live offscreen engine in case offscreen was recycled.
   if (attached) {
     try {
       const liveIds = await sendToOffscreen('offscreen:list', {});
@@ -100,6 +201,8 @@ async function buildTabInfo(tabId: number): Promise<AttachedTabInfo> {
         Reflect.deleteProperty(sessions, String(tabId));
         await writeSessionMap(sessions);
         await updateBadge(tabId, false, false);
+      } else {
+        recording = await sendToOffscreen('offscreen:record-status', { tabId }).catch(() => false);
       }
     } catch {
       attached = false;
@@ -113,6 +216,7 @@ async function buildTabInfo(tabId: number): Promise<AttachedTabInfo> {
       host,
       title,
       attached: true,
+      recording,
       activePresetId: rec.activePresetId,
       dsp: rec.dsp,
       siteProfile,
@@ -125,6 +229,7 @@ async function buildTabInfo(tabId: number): Promise<AttachedTabInfo> {
     host,
     title,
     attached: false,
+    recording: false,
     activePresetId: initial.activePresetId,
     dsp: initial.dsp,
     siteProfile,
@@ -168,6 +273,7 @@ async function attachTab(tabId: number, providedStreamId?: string): Promise<Atta
     latest[key] = { tabId, host, activePresetId, dsp, state: 'active' };
     await writeSessionMap(latest);
     await updateBadge(tabId, true, dsp.bypassed);
+    await syncTabTempo(tabId, dsp);
     return await buildTabInfo(tabId);
   } catch (error) {
     const latest = await readSessionMap();
@@ -195,6 +301,8 @@ async function detachTab(tabId: number): Promise<void> {
   Reflect.deleteProperty(latest, key);
   await writeSessionMap(latest);
   await updateBadge(tabId, false, false);
+  const resetTempo: TempoControlMessage = { event: 'audio-studio:tempo', tempo: 1 };
+  await chrome.tabs.sendMessage(tabId, resetTempo).catch(() => undefined);
 }
 
 async function updateTabDsp(tabId: number, dsp: DspConfig, activePresetId?: string): Promise<void> {
@@ -205,9 +313,85 @@ async function updateTabDsp(tabId: number, dsp: DspConfig, activePresetId?: stri
     if (activePresetId !== undefined) rec.activePresetId = activePresetId;
     await writeSessionMap(sessions);
     await sendToOffscreen('offscreen:update-dsp', { tabId, dsp }).catch(() => undefined);
-    await updateBadge(tabId, true, dsp.bypassed);
+    const recording = await sendToOffscreen('offscreen:record-status', { tabId }).catch(
+      () => false,
+    );
+    await updateBadge(tabId, true, dsp.bypassed, recording);
+    await syncTabTempo(tabId, dsp);
   }
   await saveCurrentDsp(dsp, activePresetId);
+}
+
+async function setTabVolume(tabId: number, volumePct: number): Promise<void> {
+  const clamped = Math.max(0, Math.min(300, Math.round(volumePct)));
+  const sessions = await readSessionMap();
+  const rec = sessions[String(tabId)];
+  if (rec?.state === 'active') {
+    rec.dsp = { ...rec.dsp, volumePct: clamped };
+    await writeSessionMap(sessions);
+    await sendToOffscreen('offscreen:update-dsp', { tabId, dsp: rec.dsp }).catch(() => undefined);
+  }
+}
+
+async function listAudibleTabs(): Promise<AudibleTabInfo[]> {
+  const [tabs, sessions] = await Promise.all([chrome.tabs.query({}), readSessionMap()]);
+  const liveIds = await sendToOffscreen('offscreen:list', {}).catch(() => [] as number[]);
+  const liveSet = new Set(liveIds);
+
+  const items: AudibleTabInfo[] = [];
+  for (const tab of tabs) {
+    if (tab.id === undefined) continue;
+    const rec = sessions[String(tab.id)];
+    const attached = rec?.state === 'active' && liveSet.has(tab.id);
+    if (!tab.audible && !attached) continue;
+    const recording = attached
+      ? await sendToOffscreen('offscreen:record-status', { tabId: tab.id }).catch(() => false)
+      : false;
+    items.push({
+      tabId: tab.id,
+      host: extractSiteHost(tab.url),
+      title: tab.title ?? 'Вкладка',
+      audible: Boolean(tab.audible),
+      muted: Boolean(tab.mutedInfo?.muted),
+      attached,
+      recording,
+      volumePct: attached && rec ? rec.dsp.volumePct : 100,
+      activePresetId: attached && rec ? rec.activePresetId : 'factory-flat',
+    });
+  }
+  return items;
+}
+
+async function startTabRecording(tabId: number): Promise<boolean> {
+  const info = await buildTabInfo(tabId);
+  if (!info.attached) {
+    await attachTab(tabId);
+  }
+  await sendToOffscreen('offscreen:record-start', { tabId });
+  await updateBadge(tabId, true, info.dsp.bypassed, true);
+  await notifyTabHud(tabId, 'Pulse+ Запись (REC)', 'Записывается обработанный звук вкладки', true);
+  return true;
+}
+
+async function stopTabRecording(tabId: number): Promise<RecordingResult> {
+  const res = await sendToOffscreen('offscreen:record-stop', { tabId });
+  const sessions = await readSessionMap();
+  const rec = sessions[String(tabId)];
+  await updateBadge(tabId, rec?.state === 'active', Boolean(rec?.dsp.bypassed), false);
+
+  await chrome.downloads.download({
+    url: res.blobUrl,
+    filename: res.filename,
+    saveAs: false,
+    conflictAction: 'uniquify',
+  });
+  await notifyTabHud(
+    tabId,
+    'Запись сохранена',
+    `${res.filename} (${Math.round(res.durationMs / 1000)} с)`,
+    true,
+  );
+  return { filename: res.filename, durationMs: res.durationMs, bytes: res.bytes };
 }
 
 async function applyPresetToTab(tabId: number, presetId: string): Promise<AttachedTabInfo> {
@@ -268,18 +452,32 @@ async function handleRequest(message: BackgroundRequest): Promise<unknown> {
       const ids = Object.values(sessions)
         .filter((s) => s.state === 'active')
         .map((s) => s.tabId);
-      const list = await Promise.all(
+      return Promise.all(
         ids.map(async (id) => {
           const meta = await getTabMeta(id);
           return { tabId: id, host: meta.host, title: meta.title };
         }),
       );
-      return list;
     }
+    case 'tab:list-audible':
+      return listAudibleTabs();
+    case 'tab:set-mute':
+      await chrome.tabs.update(message.payload.tabId, { muted: message.payload.muted });
+      return undefined;
+    case 'tab:set-volume':
+      await setTabVolume(message.payload.tabId, message.payload.volumePct);
+      return undefined;
     case 'tab:apply-preset':
       return applyPresetToTab(message.payload.tabId, message.payload.presetId);
     case 'tab:toggle-bypass':
       return toggleBypassOnTab(message.payload.tabId);
+    case 'tab:record-start':
+      return startTabRecording(message.payload.tabId);
+    case 'tab:record-stop':
+      return stopTabRecording(message.payload.tabId);
+    case 'schedule:refresh':
+      await evaluateNightSchedule();
+      return undefined;
   }
 }
 
@@ -299,7 +497,6 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
   return true;
 });
 
-// Keyboard shortcuts: toggle DSP and cycle presets
 chrome.commands.onCommand.addListener((command, tab) => {
   if (tab?.id === undefined) return;
   const tabId = tab.id;
@@ -332,7 +529,6 @@ chrome.commands.onCommand.addListener((command, tab) => {
   })();
 });
 
-// Auto-apply per-site profile when a captured tab navigates to another site
 chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
   if (!changeInfo.url && changeInfo.status !== 'complete') return;
   void (async () => {
@@ -363,8 +559,23 @@ chrome.tabs.onRemoved.addListener((tabId) => {
   void detachTab(tabId);
 });
 
+chrome.alarms.onAlarm.addListener((alarm) => {
+  if (alarm.name === NIGHT_ALARM_NAME) {
+    void evaluateNightSchedule();
+  }
+});
+
 chrome.runtime.onInstalled.addListener(() => {
   void (async () => {
     await saveStudioState(await loadStudioState());
+    await chrome.alarms.create(NIGHT_ALARM_NAME, { periodInMinutes: 15 });
+    await evaluateNightSchedule();
+  })();
+});
+
+chrome.runtime.onStartup.addListener(() => {
+  void (async () => {
+    await chrome.alarms.create(NIGHT_ALARM_NAME, { periodInMinutes: 15 });
+    await evaluateNightSchedule();
   })();
 });

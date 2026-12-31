@@ -1,12 +1,13 @@
 /**
- * Audio Studio real-time AudioWorklet DSP Processor.
+ * Pulse+ real-time AudioWorklet DSP Processor.
  *
  * Runs directly on the dedicated Web Audio rendering thread (128-sample blocks):
  *   1. Soft downward expander (Voice Noise Reduction)
- *   2. Low-band harmonic warmth saturation (Bass Warmth)
- *   3. Mid/Side Stereo Width with bass-mono coherence (< 120 Hz)
- *   4. Loudness Normalization (short-term RMS / LUFS-approximated auto-leveler)
- *   5. True Brickwall Lookahead Limiter (5 ms lookahead, guarantees zero clipping)
+ *   2. Dual-tap Hann-windowed granular Pitch Shifter (-12 .. +12 semitones)
+ *   3. Low-band harmonic warmth saturation (Bass Warmth)
+ *   4. Mid/Side Stereo Width with bass-mono coherence (< 140 Hz)
+ *   5. Loudness Normalization (short-term RMS / LUFS-approximated auto-leveler)
+ *   6. True Brickwall Lookahead Limiter (5 ms lookahead, guarantees zero clipping)
  */
 class AudioStudioDspProcessor extends AudioWorkletProcessor {
   static get parameterDescriptors() {
@@ -55,6 +56,13 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
         maxValue: 400,
         automationRate: 'k-rate',
       },
+      {
+        name: 'pitchSemitones',
+        defaultValue: 0,
+        minValue: -12,
+        maxValue: 12,
+        automationRate: 'k-rate',
+      },
     ];
   }
 
@@ -66,6 +74,15 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
     this.delayL = new Float32Array(this.lookaheadSamples);
     this.delayR = new Float32Array(this.lookaheadSamples);
     this.delayIdx = 0;
+
+    // Granular dual-head pitch shifter ring buffer (power-of-two for fast bitmask wrap)
+    this.pitchBufSize = 4096;
+    this.pitchMask = this.pitchBufSize - 1;
+    this.pitchWin = 2048;
+    this.pitchL = new Float32Array(this.pitchBufSize);
+    this.pitchR = new Float32Array(this.pitchBufSize);
+    this.pitchWrite = 0;
+    this.pitchPhase = 0;
 
     // 1-pole crossover state for bass-mono / low-end warmth split (~140 Hz)
     this.lpCoeff = 1 - Math.exp((-2 * Math.PI * 140) / sr);
@@ -89,6 +106,14 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
     this.maxPeakL = 0;
     this.maxPeakR = 0;
     this.minLimGain = 1;
+  }
+
+  readInterp(buf, pos) {
+    const mask = this.pitchMask;
+    const i0 = Math.floor(pos) & mask;
+    const i1 = (i0 + 1) & mask;
+    const frac = pos - Math.floor(pos);
+    return buf[i0] + (buf[i1] - buf[i0]) * frac;
   }
 
   process(inputs, outputs, parameters) {
@@ -119,8 +144,10 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
     const limReleaseCoeff = Math.exp(
       -1 / Math.max(1, (parameters.limiterReleaseMs[0] / 1000) * sr),
     );
+    const pitchSemi = parameters.pitchSemitones[0];
+    const pitchActive = Math.abs(pitchSemi) > 0.04;
+    const pitchStep = pitchActive ? (1 - Math.pow(2, pitchSemi / 12)) / this.pitchWin : 0;
 
-    // Expander & loudness time constants
     const nrAttack = Math.exp(-1 / (0.004 * sr));
     const nrRelease = Math.exp(-1 / (0.08 * sr));
     const nrThresh = 0.0018 + nr * 0.022;
@@ -129,6 +156,8 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
 
     const lpC = this.lpCoeff;
     const delayLen = this.lookaheadSamples;
+    const pMask = this.pitchMask;
+    const pWin = this.pitchWin;
 
     for (let i = 0; i < n; i++) {
       let l = inL[i];
@@ -152,6 +181,25 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
         r *= this.nrGain;
       }
 
+      // 2. Dual-tap Hann-windowed Pitch Shifter (always feeds ring buffer for click-free toggle)
+      this.pitchL[this.pitchWrite] = l;
+      this.pitchR[this.pitchWrite] = r;
+      if (pitchActive) {
+        const p1 = this.pitchPhase;
+        const p2 = p1 >= 0.5 ? p1 - 0.5 : p1 + 0.5;
+        const w1 = 0.5 * (1 - Math.cos(2 * Math.PI * p1));
+        const w2 = 0.5 * (1 - Math.cos(2 * Math.PI * p2));
+        const pos1 = this.pitchWrite - p1 * pWin + this.pitchBufSize;
+        const pos2 = this.pitchWrite - p2 * pWin + this.pitchBufSize;
+        l = this.readInterp(this.pitchL, pos1) * w1 + this.readInterp(this.pitchL, pos2) * w2;
+        r = this.readInterp(this.pitchR, pos1) * w1 + this.readInterp(this.pitchR, pos2) * w2;
+        let nextPhase = p1 + pitchStep;
+        if (nextPhase >= 1) nextPhase -= 1;
+        else if (nextPhase < 0) nextPhase += 1;
+        this.pitchPhase = nextPhase;
+      }
+      this.pitchWrite = (this.pitchWrite + 1) & pMask;
+
       // Split low band (~140 Hz) for bass warmth & bass-mono phase coherence
       this.lpL += lpC * (l - this.lpL);
       this.lpR += lpC * (r - this.lpR);
@@ -160,7 +208,7 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
       let hiL = l - lowL;
       let hiR = r - lowR;
 
-      // 2. Bass Warmth (warm tube-like soft saturation on low band only)
+      // 3. Bass Warmth (warm tube-like soft saturation on low band only)
       if (warmth > 0.005) {
         const drive = 1 + warmth * 2.8;
         const norm = 1 / Math.tanh(drive);
@@ -168,7 +216,7 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
         lowR = Math.tanh(lowR * drive) * norm;
       }
 
-      // 3. Stereo Mid/Side Width on upper frequencies (keeps sub-bass tight & centered)
+      // 4. Stereo Mid/Side Width on upper frequencies (keeps sub-bass tight & centered)
       if (Math.abs(stereoWidth - 1) > 0.005) {
         const mid = (hiL + hiR) * 0.5;
         const side = (hiL - hiR) * 0.5 * stereoWidth;
@@ -185,7 +233,7 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
       l = lowL + hiL;
       r = lowR + hiR;
 
-      // 4. Short-term RMS Loudness Normalizer
+      // 5. Short-term RMS Loudness Normalizer
       const energy = 0.5 * (l * l + r * r);
       this.rmsAcc = rmsCoeff * this.rmsAcc + (1 - rmsCoeff) * energy;
       if (loudnessOn) {
@@ -201,7 +249,7 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
       l *= this.loudnessGain;
       r *= this.loudnessGain;
 
-      // 5. True Brickwall Lookahead Limiter
+      // 6. True Brickwall Lookahead Limiter
       const delayedL = this.delayL[this.delayIdx];
       const delayedR = this.delayR[this.delayIdx];
       this.delayL[this.delayIdx] = l;
@@ -212,7 +260,7 @@ class AudioStudioDspProcessor extends AudioWorkletProcessor {
         const peak = Math.max(Math.abs(l), Math.abs(r), Math.abs(delayedL), Math.abs(delayedR));
         const desiredGain = peak > ceilingLin ? ceilingLin / peak : 1;
         if (desiredGain < this.limGain) {
-          this.limGain = desiredGain; // instantaneous brickwall attack
+          this.limGain = desiredGain;
         } else {
           this.limGain = limReleaseCoeff * this.limGain + (1 - limReleaseCoeff) * desiredGain;
         }

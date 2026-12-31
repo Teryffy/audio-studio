@@ -1,11 +1,11 @@
 .shell {
-  width: 420px;
+  width: 430px;
   max-height: 600px;
   overflow-y: auto;
   padding: 12px;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 9px;
 }
 
 .header {
@@ -56,7 +56,7 @@
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  max-width: 185px;
+  max-width: 175px;
 }
 
 .card {
@@ -76,6 +76,42 @@
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+}
+
+.abRow {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.abGroup {
+  display: inline-flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--as-control);
+  border: 1px solid var(--as-sep);
+  gap: 2px;
+}
+
+.abBtn {
+  appearance: none;
+  border: none;
+  margin: 0;
+  height: 24px;
+  min-width: 28px;
+  padding: 0 8px;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--as-text-muted);
+  font-family: inherit;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.abBtn[aria-pressed='true'] {
+  background: var(--as-accent);
+  color: #ffffff;
 }
 
 .quickPills {
@@ -165,15 +201,15 @@
 .select {
   flex: 1;
   min-width: 0;
-  height: 31px;
+  height: 30px;
   border-radius: 9px;
   border: 1px solid var(--as-sep);
   background: var(--as-input);
   color: var(--as-text);
   font-family: inherit;
-  font-size: 12px;
+  font-size: 11.5px;
   font-weight: 500;
-  padding: 0 9px;
+  padding: 0 8px;
   outline: none;
 }
 
@@ -181,8 +217,8 @@
   appearance: none;
   border: 1px solid var(--as-sep);
   margin: 0;
-  height: 31px;
-  padding: 0 10px;
+  height: 30px;
+  padding: 0 9px;
   border-radius: 10px;
   background: var(--as-glass-strong);
   color: var(--as-text);
@@ -232,6 +268,12 @@
   color: var(--as-red);
 }
 
+.btnRecLive {
+  background: var(--as-red);
+  border-color: transparent;
+  color: #ffffff;
+}
+
 .fullBtn {
   width: 100%;
   height: 35px;
@@ -247,7 +289,7 @@
 .toggleBlock {
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   padding-top: 2px;
 }
 
@@ -289,7 +331,7 @@
   gap: 6px;
 }
 
-.airpodsPill {
+.badgePill {
   padding: 2px 7px;
   border-radius: var(--as-radius-pill);
   font-size: 10px;
@@ -298,9 +340,96 @@
   color: var(--as-text-muted);
 }
 
-.airpodsPillLive {
+.badgePillLive {
   background: var(--as-green-soft);
   color: var(--as-green);
+}
+
+.mixerList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.mixerItem {
+  padding: 7px 9px;
+  border-radius: 11px;
+  border: 1px solid var(--as-sep);
+  background: var(--as-glass-subtle);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.mixerItemActive {
+  border-color: var(--as-accent);
+  background: var(--as-accent-soft);
+}
+
+.mixerTop {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.mixerName {
+  appearance: none;
+  border: none;
+  padding: 0;
+  background: transparent;
+  color: var(--as-text);
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  text-align: left;
+  flex: 1;
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
+.mixerControls {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.mixerRange {
+  flex: 1;
+  accent-color: var(--as-accent);
+  height: 4px;
+  cursor: pointer;
+}
+
+.mixerPct {
+  font-family: var(--as-font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  min-width: 34px;
+  text-align: right;
+  color: var(--as-text-muted);
+}
+
+.tinyIconBtn {
+  appearance: none;
+  border: 1px solid var(--as-sep);
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--as-control);
+  color: var(--as-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.tinyIconBtn:hover {
+  background: var(--as-control-hover);
+  color: var(--as-text);
 }
 
 .tinyNote {

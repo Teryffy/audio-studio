@@ -135,6 +135,8 @@ export function normalizeDspConfig(raw: unknown): DspConfig {
   if (typeof raw.bypassed === 'boolean') base.bypassed = raw.bypassed;
   if (typeof raw.preampDb === 'number') base.preampDb = clamp(raw.preampDb, -18, 18);
   if (typeof raw.outputGainDb === 'number') base.outputGainDb = clamp(raw.outputGainDb, -18, 12);
+  if (typeof raw.volumePct === 'number') base.volumePct = clamp(raw.volumePct, 0, 300);
+  if (typeof raw.balance === 'number') base.balance = clamp(raw.balance, -1, 1);
   if (typeof raw.eqEnabled === 'boolean') base.eqEnabled = raw.eqEnabled;
 
   if (Array.isArray(raw.bands)) {
@@ -184,6 +186,10 @@ export function normalizeDspConfig(raw: unknown): DspConfig {
   mergeObj(base.stereo, raw.stereo);
   mergeObj(base.loudness, raw.loudness);
   mergeObj(base.airpods, raw.airpods);
+  mergeObj(base.autoeq, raw.autoeq);
+  mergeObj(base.delay, raw.delay);
+  mergeObj(base.reverb, raw.reverb);
+  mergeObj(base.pitch, raw.pitch);
   return base;
 }
 

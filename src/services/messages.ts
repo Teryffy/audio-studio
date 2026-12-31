@@ -5,9 +5,32 @@ export interface AttachedTabInfo {
   host: string;
   title: string;
   attached: boolean;
+  recording: boolean;
   activePresetId: string;
   dsp: DspConfig;
   siteProfile: SiteProfile | null;
+}
+
+export interface AudibleTabInfo {
+  tabId: number;
+  host: string;
+  title: string;
+  audible: boolean;
+  muted: boolean;
+  attached: boolean;
+  recording: boolean;
+  volumePct: number;
+  activePresetId: string;
+}
+
+export interface RecordingResult {
+  filename: string;
+  durationMs: number;
+  bytes: number;
+}
+
+export interface OffscreenRecordingPayload extends RecordingResult {
+  blobUrl: string;
 }
 
 export interface BackgroundMessages {
@@ -22,8 +45,17 @@ export interface BackgroundMessages {
     req: Record<string, never>;
     res: { tabId: number; host: string; title: string }[];
   };
+  'tab:list-audible': {
+    req: Record<string, never>;
+    res: AudibleTabInfo[];
+  };
+  'tab:set-mute': { req: { tabId: number; muted: boolean }; res: undefined };
+  'tab:set-volume': { req: { tabId: number; volumePct: number }; res: undefined };
   'tab:apply-preset': { req: { tabId: number; presetId: string }; res: AttachedTabInfo };
   'tab:toggle-bypass': { req: { tabId: number }; res: AttachedTabInfo };
+  'tab:record-start': { req: { tabId: number }; res: boolean };
+  'tab:record-stop': { req: { tabId: number }; res: RecordingResult };
+  'schedule:refresh': { req: Record<string, never>; res: undefined };
 }
 
 export interface OffscreenMessages {
@@ -31,6 +63,9 @@ export interface OffscreenMessages {
   'offscreen:detach': { req: { tabId: number }; res: undefined };
   'offscreen:update-dsp': { req: { tabId: number; dsp: DspConfig }; res: undefined };
   'offscreen:list': { req: Record<string, never>; res: number[] };
+  'offscreen:record-start': { req: { tabId: number }; res: undefined };
+  'offscreen:record-stop': { req: { tabId: number }; res: OffscreenRecordingPayload };
+  'offscreen:record-status': { req: { tabId: number }; res: boolean };
 }
 
 export interface HudToastMessage {
@@ -38,6 +73,11 @@ export interface HudToastMessage {
   title: string;
   subtitle?: string;
   active: boolean;
+}
+
+export interface TempoControlMessage {
+  event: 'audio-studio:tempo';
+  tempo: number;
 }
 
 export interface MeterPortMessage {

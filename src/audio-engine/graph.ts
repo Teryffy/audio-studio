@@ -1,6 +1,9 @@
+import { findAutoEqProfile } from '@/dsp/autoeq';
 import { mapToWebAudioFilterType } from '@/dsp/biquadMath';
-import type { DspConfig, MeterSnapshot } from '@/dsp/types';
-import { clamp, dbToLinear, MAX_EQ_BANDS, MIN_FREQ, MAX_FREQ, normToFreq } from '@/utils/math';
+import type { DspConfig, MeterSnapshot, ReverbSpace } from '@/dsp/types';
+import type { OffscreenRecordingPayload } from '@/services/messages';
+import { clamp, dbToLinear, MAX_EQ_BANDS, MAX_FREQ, MIN_FREQ, normToFreq } from '@/utils/math';
+import { getReverbImpulse } from './reverbIr';
 
 interface WorkletMeterPayload {
   peakL: number;
@@ -19,16 +22,23 @@ const WAVE_POINTS = 128;
  *   MediaStreamSource
  *     ├─► bypassDryGain ─────────────────────────────────────────────┐
  *     └─► preampGain                                                 │
- *           → Voice Enhancer (HPF + Presence + Dialogue + Clarity + Air)
+ *           → AutoEQ Headphone Correction (preamp + biquads)         │
+ *           → Voice Enhancer (HPF + Dialogue + Presence + Clarity + Air)
  *           → Bass Processor (Sub-Bass + Bass + Punch)               │
+ *           → AirPods Acoustic Voicing (Transparency/Adaptive/ANC)   │
  *           → Parametric EQ (up to 32 dynamic BiquadFilterNodes)     │
  *           → Parallel Compressor (Dry/Wet + Makeup Gain)            │
- *           → AudioWorklet (Noise Reduction + Bass Warmth + M/S      │
+ *           → AudioWorklet (NR + Pitch Shifter + Warmth + M/S        │
  *               Stereo Width + Loudness Normalizer + Brickwall Limiter)
- *           → outputGain ────────────────────────────────────────────┤
+ *           → 3D Room / Convolver Reverb (Parallel Dry/Wet)          │
+ *           → Lip-Sync DelayNode (0–500 ms)                          │
+ *           → Conversation Awareness Auto-Ducking (-15 dB mic VAD)   │
+ *           → Stereo L/R Balance (StereoPannerNode)                  │
+ *           → outputGain → tabVolumeGain (0–300%) ───────────────────┤
  *                                                                    ▼
  *                                                              masterSum
  *                                                                 ├─► AnalyserNode (FFT + Scope)
+ *                                                                 ├─► RecordDest (MediaRecorder)
  *                                                                 └─► AudioContext.destination
  */
 export class AudioStudioGraph {
@@ -39,6 +49,12 @@ export class AudioStudioGraph {
   private readonly bypassDryGain: GainNode;
   private readonly activeWetGain: GainNode;
   private readonly preampGain: GainNode;
+
+  // Headphone AutoEQ dynamic chain
+  private readonly autoEqPreamp: GainNode;
+  private readonly autoEqOutput: GainNode;
+  private autoEqNodes: BiquadFilterNode[] = [];
+  private activeAutoEqKey = '';
 
   // Voice Enhancer nodes
   private readonly voiceHpf: BiquadFilterNode;
@@ -79,15 +95,35 @@ export class AudioStudioGraph {
   private readonly compressor: DynamicsCompressorNode;
   private readonly compSum: GainNode;
 
-  // AudioWorklet (Stereo M/S, Warmth, Noise Reduction, Loudness, Brickwall Limiter)
+  // AudioWorklet (NR, Pitch Shifter, Stereo M/S, Warmth, Loudness, Brickwall Limiter)
   private worklet: AudioWorkletNode | null = null;
   private readonly fallbackLimiter: DynamicsCompressorNode;
 
+  // 3D Space / Convolver Reverb (parallel Dry/Wet)
+  private readonly reverbInput: GainNode;
+  private readonly reverbDryGain: GainNode;
+  private readonly reverbWetGain: GainNode;
+  private readonly convolver: ConvolverNode;
+  private readonly reverbSum: GainNode;
+  private activeReverbSpace: ReverbSpace | null = null;
+
+  // Lip-Sync Audio Delay (0–500 ms)
+  private readonly delayNode: DelayNode;
+
+  // Stereo L/R Balance + Master Output + Tab Mixer Volume (0–300%)
+  private readonly balancePanner: StereoPannerNode;
   private readonly outputGain: GainNode;
+  private readonly tabVolumeGain: GainNode;
   private readonly masterSum: GainNode;
+
+  // Live 60 FPS Analyser + Post-DSP Recorder
   private readonly analyser: AnalyserNode;
   private readonly fftBuf: Float32Array<ArrayBuffer>;
   private readonly waveBuf: Float32Array<ArrayBuffer>;
+  private readonly recordDest: MediaStreamAudioDestinationNode;
+  private recorder: MediaRecorder | null = null;
+  private recordChunks: Blob[] = [];
+  private recordStartedAt = 0;
 
   private workletMeters: WorkletMeterPayload = {
     peakL: 0,
@@ -105,6 +141,9 @@ export class AudioStudioGraph {
     this.bypassDryGain = ctx.createGain();
     this.activeWetGain = ctx.createGain();
     this.preampGain = ctx.createGain();
+
+    this.autoEqPreamp = ctx.createGain();
+    this.autoEqOutput = ctx.createGain();
 
     // Voice Enhancer
     this.voiceHpf = ctx.createBiquadFilter();
@@ -146,7 +185,7 @@ export class AudioStudioGraph {
     this.bassPunch.frequency.value = 150;
     this.bassPunch.Q.value = 1.45;
 
-    // AirPods DSP voicing (Transparency / Adaptive / ANC acoustic compensation)
+    // AirPods DSP voicing
     this.airpodsLow = ctx.createBiquadFilter();
     this.airpodsLow.type = 'lowshelf';
     this.airpodsLow.frequency.value = 110;
@@ -159,9 +198,6 @@ export class AudioStudioGraph {
     this.airpodsHigh = ctx.createBiquadFilter();
     this.airpodsHigh.type = 'highshelf';
     this.airpodsHigh.frequency.value = 9800;
-
-    this.conversationDuckGain = ctx.createGain();
-    this.conversationDuckGain.gain.value = 1;
 
     this.eqInput = ctx.createGain();
     this.eqOutput = ctx.createGain();
@@ -181,7 +217,26 @@ export class AudioStudioGraph {
     this.fallbackLimiter.attack.value = 0.001;
     this.fallbackLimiter.release.value = 0.08;
 
+    // 3D Reverb (ConvolverNode)
+    this.reverbInput = ctx.createGain();
+    this.reverbDryGain = ctx.createGain();
+    this.reverbWetGain = ctx.createGain();
+    this.reverbWetGain.gain.value = 0;
+    this.convolver = ctx.createConvolver();
+    this.reverbSum = ctx.createGain();
+
+    // Lip-sync Delay (up to 1.0 s buffer)
+    this.delayNode = ctx.createDelay(1.0);
+    this.delayNode.delayTime.value = 0;
+
+    this.conversationDuckGain = ctx.createGain();
+    this.conversationDuckGain.gain.value = 1;
+
+    this.balancePanner = ctx.createStereoPanner();
+    this.balancePanner.pan.value = 0;
+
     this.outputGain = ctx.createGain();
+    this.tabVolumeGain = ctx.createGain();
     this.masterSum = ctx.createGain();
 
     this.analyser = ctx.createAnalyser();
@@ -192,13 +247,17 @@ export class AudioStudioGraph {
 
     this.fftBuf = new Float32Array(new ArrayBuffer(this.analyser.frequencyBinCount * 4));
     this.waveBuf = new Float32Array(new ArrayBuffer(this.analyser.fftSize * 4));
+    this.recordDest = ctx.createMediaStreamDestination();
 
     // Wire static backbone
     this.source.connect(this.bypassDryGain);
     this.bypassDryGain.connect(this.masterSum);
 
     this.source.connect(this.preampGain);
-    this.preampGain
+    this.preampGain.connect(this.autoEqPreamp);
+    this.autoEqPreamp.connect(this.autoEqOutput);
+
+    this.autoEqOutput
       .connect(this.voiceHpf)
       .connect(this.voiceDialogue)
       .connect(this.voicePresence)
@@ -226,20 +285,35 @@ export class AudioStudioGraph {
 
     if (this.worklet) {
       this.compSum.connect(this.worklet);
-      this.worklet.connect(this.conversationDuckGain);
+      this.worklet.connect(this.reverbInput);
       this.worklet.port.onmessage = (event: MessageEvent<WorkletMeterPayload>) => {
         this.workletMeters = event.data;
       };
     } else {
       this.compSum.connect(this.fallbackLimiter);
-      this.fallbackLimiter.connect(this.conversationDuckGain);
+      this.fallbackLimiter.connect(this.reverbInput);
     }
 
-    this.conversationDuckGain.connect(this.outputGain);
-    this.outputGain.connect(this.activeWetGain);
-    this.activeWetGain.connect(this.masterSum);
+    // Parallel 3D Reverb split
+    this.reverbInput.connect(this.reverbDryGain);
+    this.reverbDryGain.connect(this.reverbSum);
+
+    this.reverbInput.connect(this.convolver);
+    this.convolver.connect(this.reverbWetGain);
+    this.reverbWetGain.connect(this.reverbSum);
+
+    // Delay -> Conversation Duck -> L/R Balance -> Output -> Tab Volume -> Wet Sum
+    this.reverbSum
+      .connect(this.delayNode)
+      .connect(this.conversationDuckGain)
+      .connect(this.balancePanner)
+      .connect(this.outputGain)
+      .connect(this.tabVolumeGain)
+      .connect(this.activeWetGain)
+      .connect(this.masterSum);
 
     this.masterSum.connect(this.analyser);
+    this.masterSum.connect(this.recordDest);
     this.masterSum.connect(ctx.destination);
   }
 
@@ -279,9 +353,14 @@ export class AudioStudioGraph {
     this.smooth(this.bypassDryGain.gain, config.bypassed ? 1 : 0, 0.01);
     this.smooth(this.activeWetGain.gain, config.bypassed ? 0 : 1, 0.01);
 
-    // 2. Preamp & output gain
+    // 2. Preamp, Output, Per-Tab Mixer Volume (0–300%) & Stereo Balance (-1..+1)
     this.smooth(this.preampGain.gain, dbToLinear(clamp(config.preampDb, -18, 18)));
     this.smooth(this.outputGain.gain, dbToLinear(clamp(config.outputGainDb, -18, 12)));
+    this.smooth(this.tabVolumeGain.gain, clamp(config.volumePct, 0, 300) / 100);
+    this.smooth(this.balancePanner.pan, clamp(config.balance, -1, 1));
+
+    // 2b. Headphone AutoEQ correction stage
+    this.applyAutoEq(config);
 
     // 3. Voice Enhancer
     const vOn = config.voice.enabled;
@@ -360,7 +439,7 @@ export class AudioStudioGraph {
       this.smooth(this.compWetGain.gain, 0);
     }
 
-    // 7. AudioWorklet parameters (Warmth, Noise Reduction, Stereo M/S, Loudness, Brickwall Limiter)
+    // 7. AudioWorklet parameters (NR, Pitch Shifter, Warmth, Stereo M/S, Loudness, Limiter)
     if (this.worklet) {
       const setWorklet = (name: string, val: number) => {
         const param = this.worklet?.parameters.get(name);
@@ -374,12 +453,69 @@ export class AudioStudioGraph {
       setWorklet('limiterEnabled', config.limiter.enabled ? 1 : 0);
       setWorklet('limiterCeilingDb', clamp(config.limiter.ceiling, -6, -0.05));
       setWorklet('limiterReleaseMs', clamp(config.limiter.release, 15, 400));
+      setWorklet(
+        'pitchSemitones',
+        config.pitch.enabled ? clamp(config.pitch.semitones, -12, 12) : 0,
+      );
     } else {
       this.smooth(
         this.fallbackLimiter.threshold,
         config.limiter.enabled ? clamp(config.limiter.ceiling, -6, -0.1) : 0,
       );
       this.smooth(this.fallbackLimiter.ratio, config.limiter.enabled ? 20 : 1);
+    }
+
+    // 8. 3D Space / Convolver Reverb
+    if (config.reverb.enabled && config.reverb.wet > 0) {
+      if (this.activeReverbSpace !== config.reverb.space) {
+        this.convolver.buffer = getReverbImpulse(this.ctx, config.reverb.space);
+        this.activeReverbSpace = config.reverb.space;
+      }
+      const wet = clamp(config.reverb.wet, 0, 100) / 100;
+      this.smooth(this.reverbDryGain.gain, Math.max(0.25, 1 - wet * 0.55));
+      this.smooth(this.reverbWetGain.gain, wet * 0.85);
+    } else {
+      this.smooth(this.reverbDryGain.gain, 1);
+      this.smooth(this.reverbWetGain.gain, 0);
+    }
+
+    // 9. Lip-Sync Audio Delay (0–500 ms)
+    const delaySec = config.delay.enabled ? clamp(config.delay.delayMs, 0, 500) / 1000 : 0;
+    this.smooth(this.delayNode.delayTime, delaySec, 0.025);
+  }
+
+  private applyAutoEq(config: DspConfig): void {
+    const profile = config.autoeq.enabled ? findAutoEqProfile(config.autoeq.modelId) : undefined;
+    const key = profile ? profile.id : 'off';
+
+    if (key !== this.activeAutoEqKey) {
+      this.activeAutoEqKey = key;
+      this.autoEqPreamp.disconnect();
+      for (const n of this.autoEqNodes) n.disconnect();
+
+      if (!profile) {
+        this.autoEqNodes = [];
+        this.autoEqPreamp.connect(this.autoEqOutput);
+        this.smooth(this.autoEqPreamp.gain, 1);
+        return;
+      }
+
+      const nyquist = this.ctx.sampleRate * 0.48;
+      this.autoEqNodes = profile.bands.map((b) => {
+        const node = this.ctx.createBiquadFilter();
+        node.type = b.type;
+        node.frequency.value = clamp(b.frequency, MIN_FREQ, Math.min(MAX_FREQ, nyquist));
+        node.gain.value = clamp(b.gain, -18, 18);
+        node.Q.value = clamp(b.q, 0.1, 12);
+        return node;
+      });
+
+      this.autoEqPreamp.connect(this.autoEqNodes[0]!);
+      for (let i = 0; i < this.autoEqNodes.length - 1; i++) {
+        this.autoEqNodes[i]!.connect(this.autoEqNodes[i + 1]!);
+      }
+      this.autoEqNodes.at(-1)!.connect(this.autoEqOutput);
+      this.smooth(this.autoEqPreamp.gain, dbToLinear(clamp(profile.preampDb, -12, 6)));
     }
   }
 
@@ -389,7 +525,6 @@ export class AudioStudioGraph {
       ? config.bands.slice(0, MAX_EQ_BANDS).filter((b) => b.enabled && (!hasSolo || b.solo))
       : [];
 
-    // Rebuild filter chain only when band count changes to avoid audio glitches during drags.
     if (active.length !== this.eqNodes.length) {
       this.eqInput.disconnect();
       for (const node of this.eqNodes) node.disconnect();
@@ -457,14 +592,12 @@ export class AudioStudioGraph {
         const now = performance.now();
         if (rms > 0.032) {
           this.lastVoiceMs = now;
-          // Duck playback smoothly by ~15 dB while speaking
           this.smooth(this.conversationDuckGain.gain, 0.18, 0.07);
         } else if (now - this.lastVoiceMs > 1800) {
           this.smooth(this.conversationDuckGain.gain, 1, 0.25);
         }
       }, 110);
     } catch {
-      // Mic permission not yet granted — keep playback unaffected without erroring.
       this.smooth(this.conversationDuckGain.gain, 1, 0.1);
     } finally {
       this.micLoading = false;
@@ -491,6 +624,57 @@ export class AudioStudioGraph {
     this.micAnalyser = null;
     this.micBuf = null;
     this.smooth(this.conversationDuckGain.gain, 1, 0.15);
+  }
+
+  isRecording(): boolean {
+    return this.recorder !== null && this.recorder.state === 'recording';
+  }
+
+  startRecording(): void {
+    if (this.isRecording()) return;
+    if (typeof MediaRecorder === 'undefined') {
+      throw new Error('Запись аудио не поддерживается этим браузером.');
+    }
+    const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus')
+      ? 'audio/webm;codecs=opus'
+      : 'audio/webm';
+    this.recordChunks = [];
+    this.recordStartedAt = Date.now();
+    const rec = new MediaRecorder(this.recordDest.stream, {
+      mimeType: mime,
+      audioBitsPerSecond: 192_000,
+    });
+    rec.ondataavailable = (ev) => {
+      if (ev.data.size > 0) this.recordChunks.push(ev.data);
+    };
+    rec.start(250);
+    this.recorder = rec;
+  }
+
+  async stopRecording(): Promise<OffscreenRecordingPayload> {
+    const rec = this.recorder;
+    if (!rec || rec.state === 'inactive') {
+      throw new Error('Запись не была запущена.');
+    }
+    const durationMs = Math.max(100, Date.now() - this.recordStartedAt);
+    await new Promise<void>((resolve) => {
+      rec.onstop = () => resolve();
+      rec.stop();
+    });
+    this.recorder = null;
+
+    const blob = new Blob(this.recordChunks, { type: rec.mimeType || 'audio/webm' });
+    this.recordChunks = [];
+    const blobUrl = URL.createObjectURL(blob);
+    // Automatically revoke object URL after download completes
+    window.setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+    const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+    return {
+      blobUrl,
+      filename: `pulse-plus-rec-${stamp}.webm`,
+      durationMs,
+      bytes: blob.size,
+    };
   }
 
   /** Captures a 60 FPS meter snapshot: log-spaced FFT spectrum, oscilloscope & dynamics meters. */
@@ -554,6 +738,14 @@ export class AudioStudioGraph {
 
   async destroy(): Promise<void> {
     this.stopMicVad();
+    if (this.recorder && this.recorder.state !== 'inactive') {
+      try {
+        this.recorder.stop();
+      } catch {
+        /* ignore */
+      }
+    }
+    this.recorder = null;
     try {
       this.worklet?.disconnect();
       this.source.disconnect();

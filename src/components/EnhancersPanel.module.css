@@ -125,3 +125,125 @@
   line-height: 1.45;
   color: var(--as-text-muted);
 }
+
+.select {
+  height: 34px;
+  width: 100%;
+  border-radius: 10px;
+  border: 1px solid var(--as-sep);
+  background: var(--as-input);
+  color: var(--as-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 0 11px;
+  outline: none;
+}
+
+.inlineBtns {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.smallBtn {
+  appearance: none;
+  border: 1px solid var(--as-sep);
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--as-control);
+  color: var(--as-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.smallBtn:hover {
+  background: var(--as-control-hover);
+  color: var(--as-text);
+}
+
+.scheduleGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+@media (max-width: 780px) {
+  .scheduleGrid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.scheduleCol {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.timeRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: var(--as-text-muted);
+}
+
+.timeSelect {
+  height: 32px;
+  border-radius: 9px;
+  border: 1px solid var(--as-sep);
+  background: var(--as-input);
+  color: var(--as-text);
+  font-family: var(--as-font-mono);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 0 10px;
+  outline: none;
+}
+
+.recBtn {
+  appearance: none;
+  border: 1px solid var(--as-sep);
+  height: 36px;
+  padding: 0 14px;
+  border-radius: 11px;
+  background: var(--as-control);
+  color: var(--as-text);
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.recBtn:hover:not(:disabled) {
+  background: var(--as-red-soft);
+  color: var(--as-red);
+}
+
+.recBtn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.recBtnLive {
+  background: var(--as-red);
+  border-color: transparent;
+  color: #ffffff;
+}
+
+.recBtnLive:hover:not(:disabled) {
+  background: var(--as-red);
+  color: #ffffff;
+  filter: brightness(1.08);
+}

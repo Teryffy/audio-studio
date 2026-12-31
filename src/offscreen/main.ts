@@ -47,6 +47,19 @@ chrome.runtime.onMessage.addListener((message: unknown, sender, sendResponse) =>
           response = { ok: true, data: engine.listTabIds() };
           break;
         }
+        case 'offscreen:record-start': {
+          engine.startRecording(message.payload.tabId);
+          response = { ok: true, data: undefined };
+          break;
+        }
+        case 'offscreen:record-stop': {
+          response = { ok: true, data: await engine.stopRecording(message.payload.tabId) };
+          break;
+        }
+        case 'offscreen:record-status': {
+          response = { ok: true, data: engine.isRecording(message.payload.tabId) };
+          break;
+        }
       }
     } catch (error) {
       response = { ok: false, error: errorMessage(error) };

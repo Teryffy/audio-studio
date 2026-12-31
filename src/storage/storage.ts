@@ -58,13 +58,23 @@ function normalizeSites(raw: unknown): Record<string, SiteProfile> {
 }
 
 function normalizePrefs(raw: unknown): StudioPreferences {
-  const base = { ...DEFAULT_PREFERENCES };
+  const base = structuredClone(DEFAULT_PREFERENCES);
   if (!isObject(raw)) return base;
   if (raw.theme === 'system' || raw.theme === 'light' || raw.theme === 'dark')
     base.theme = raw.theme;
   if (typeof raw.autoSave === 'boolean') base.autoSave = raw.autoSave;
   if (typeof raw.showHudToasts === 'boolean') base.showHudToasts = raw.showHudToasts;
   if (raw.visualizerFps === 30 || raw.visualizerFps === 60) base.visualizerFps = raw.visualizerFps;
+  if (isObject(raw.nightSchedule)) {
+    const ns = raw.nightSchedule;
+    if (typeof ns.enabled === 'boolean') base.nightSchedule.enabled = ns.enabled;
+    if (typeof ns.startHour === 'number' && ns.startHour >= 0 && ns.startHour <= 23) {
+      base.nightSchedule.startHour = Math.floor(ns.startHour);
+    }
+    if (typeof ns.endHour === 'number' && ns.endHour >= 0 && ns.endHour <= 23) {
+      base.nightSchedule.endHour = Math.floor(ns.endHour);
+    }
+  }
   return base;
 }
 

@@ -1,4 +1,4 @@
-import type { HudToastMessage } from '@/services/messages';
+import type { HudToastMessage, TempoControlMessage } from '@/services/messages';
 
 const HOST_TAG = 'audio-studio-hud';
 let hostEl: HTMLElement | null = null;
@@ -95,13 +95,15 @@ function showHud(msg: HudToastMessage): void {
 }
 
 chrome.runtime.onMessage.addListener((message: unknown) => {
-  if (
-    typeof message === 'object' &&
-    message !== null &&
-    'event' in message &&
-    message.event === 'audio-studio:hud'
-  ) {
+  if (typeof message !== 'object' || message === null || !('event' in message)) return false;
+  if (message.event === 'audio-studio:hud') {
     showHud(message as HudToastMessage);
+  } else if (message.event === 'audio-studio:tempo') {
+    const { tempo } = message as TempoControlMessage;
+    const rate = Math.max(0.5, Math.min(2, Number.isFinite(tempo) ? tempo : 1));
+    for (const el of document.querySelectorAll<HTMLMediaElement>('video, audio')) {
+      el.playbackRate = rate;
+    }
   }
   return false;
 });

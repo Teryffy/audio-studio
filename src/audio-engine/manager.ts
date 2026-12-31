@@ -70,4 +70,20 @@ export class AudioEngineManager {
   listTabIds(): number[] {
     return [...this.sessions.keys()];
   }
+
+  startRecording(tabId: number): void {
+    const session = this.sessions.get(tabId);
+    if (!session) throw new Error('Подключите вкладку к Pulse+ перед началом записи.');
+    session.graph.startRecording();
+  }
+
+  async stopRecording(tabId: number) {
+    const session = this.sessions.get(tabId);
+    if (!session) throw new Error('Вкладка отключена от Pulse+.');
+    return session.graph.stopRecording();
+  }
+
+  isRecording(tabId: number): boolean {
+    return this.sessions.get(tabId)?.graph.isRecording() ?? false;
+  }
 }

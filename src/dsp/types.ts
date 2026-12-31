@@ -93,12 +93,45 @@ export interface AirPodsConfig {
   conversationAwareness: boolean;
 }
 
+export interface AutoEqConfig {
+  enabled: boolean;
+  /** Model ID from AUTOEQ_PROFILES (e.g. `airpods-pro-2`, `sony-xm5`). */
+  modelId: string;
+}
+
+export interface DelayConfig {
+  enabled: boolean;
+  /** Lip-sync audio delay in ms (0–500). */
+  delayMs: number;
+}
+
+export type ReverbSpace = 'room' | 'studio' | 'hall' | 'concert';
+
+export interface ReverbConfig {
+  enabled: boolean;
+  space: ReverbSpace;
+  /** Wet mix in percent (0–100). */
+  wet: number;
+}
+
+export interface PitchTempoConfig {
+  enabled: boolean;
+  /** Real-time AudioWorklet pitch shift in semitones (-12 to +12). */
+  semitones: number;
+  /** Tab media playback speed multiplier (0.5 to 2.0). */
+  tempo: number;
+}
+
 export interface DspConfig {
   bypassed: boolean;
   /** Master input trim in dB (-18 to +18). */
   preampDb: number;
   /** Master output gain in dB (-18 to +12). */
   outputGainDb: number;
+  /** Per-tab mixer volume in percent (0 to 300). */
+  volumePct: number;
+  /** Stereo L/R balance (-1 = full Left, 0 = Center, +1 = full Right). */
+  balance: number;
   eqEnabled: boolean;
   bands: EqBand[];
   compressor: CompressorConfig;
@@ -108,6 +141,10 @@ export interface DspConfig {
   stereo: StereoConfig;
   loudness: LoudnessConfig;
   airpods: AirPodsConfig;
+  autoeq: AutoEqConfig;
+  delay: DelayConfig;
+  reverb: ReverbConfig;
+  pitch: PitchTempoConfig;
 }
 
 export interface AudioPreset {

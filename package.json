@@ -1,6 +1,6 @@
 {
   "name": "pulse-plus",
-  "version": "1.4.0",
+  "version": "2.0.0",
   "private": true,
   "description": "Pulse+ — real-time 32-band Parametric EQ, Compressor, Brickwall Limiter, Bass & Voice DSP, AirPods DSP and FFT workstation for Chromium browsers.",
   "license": "MIT",

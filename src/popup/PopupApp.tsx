@@ -2,22 +2,35 @@ import { useEffect, useRef, useState, type ChangeEvent } from 'react';
 import {
   ChevronDown,
   ChevronUp,
+  Circle,
   Download,
   Globe,
   Headphones,
+  Layers,
   Maximize2,
   Power,
   Radio,
   Save,
   Sliders,
+  Sparkles,
+  Square,
   Upload,
+  Volume2,
+  VolumeX,
 } from 'lucide-react';
 import brandSvg from '@/assets/brand.svg';
 import { PopupEqCanvas } from '@/components/PopupEqCanvas';
 import { SliderControl } from '@/components/SliderControl';
 import { Toggle } from '@/components/Toggle';
+import { AUTOEQ_PROFILES, findAutoEqProfile } from '@/dsp/autoeq';
 import { COMPRESSOR_PRESETS, STEREO_MODE_WIDTH } from '@/dsp/presets';
-import type { AirPodsNoiseMode, CompressorPresetId, EqBand, StereoMode } from '@/dsp/types';
+import type {
+  AirPodsNoiseMode,
+  CompressorPresetId,
+  EqBand,
+  ReverbSpace,
+  StereoMode,
+} from '@/dsp/types';
 import { useAudioStudio } from '@/hooks/useAudioStudio';
 import {
   detectAirPodsDevice,
@@ -51,6 +64,13 @@ const STEREO_MODES: readonly { id: StereoMode; label: string }[] = [
   { id: 'ultra-wide', label: 'Ultra' },
 ];
 
+const REVERB_SPACES: readonly { id: ReverbSpace; label: string }[] = [
+  { id: 'room', label: 'Комната' },
+  { id: 'studio', label: 'Студия' },
+  { id: 'hall', label: 'Зал' },
+  { id: 'concert', label: 'Концерт' },
+];
+
 const AIRPODS_NOISE_MODES: readonly { id: AirPodsNoiseMode; label: string }[] = [
   { id: 'off', label: 'Выкл.' },
   { id: 'transparency', label: 'Прозрачн.' },
@@ -68,8 +88,15 @@ function downloadJson(filename: string, content: string): void {
   URL.revokeObjectURL(url);
 }
 
+function formatBalance(val: number): string {
+  if (Math.abs(val) < 0.02) return 'Центр';
+  return val < 0 ? `L ${Math.round(Math.abs(val) * 100)}%` : `R ${Math.round(val * 100)}%`;
+}
+
 export function PopupApp() {
   const studio = useAudioStudio();
+  const [mixerOpen, setMixerOpen] = useState(false);
+  const [fxOpen, setFxOpen] = useState(false);
   const [airpodsOpen, setAirpodsOpen] = useState(false);
   const [airpodsInfo, setAirpodsInfo] = useState<DetectedAirPods>({ detected: false, label: null });
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -124,7 +151,7 @@ export function PopupApp() {
         );
         if (!granted) {
           studio.setError(
-            'Для автоприглушения при речи нужен доступ к микрофону (вы можете выдать его в настройках сайта/расширения).',
+            'Для автоприглушения при речи нужен доступ к микрофону (вы можете выдать его в настройках расширения).',
           );
         }
       })();
@@ -161,6 +188,11 @@ export function PopupApp() {
 
   const airpodsActive =
     studio.dsp.airpods.noiseMode !== 'off' || studio.dsp.airpods.conversationAwareness;
+  const fxActive =
+    studio.dsp.reverb.enabled ||
+    studio.dsp.pitch.enabled ||
+    studio.dsp.delay.enabled ||
+    Math.abs(studio.dsp.balance) >= 0.02;
 
   return (
     <div className={styles.shell}>
@@ -170,7 +202,7 @@ export function PopupApp() {
           <div>
             <div className={styles.brandRow}>
               <span className={styles.brandTitle}>Pulse+</span>
-              <span className={styles.ver}>v1.4</span>
+              <span className={styles.ver}>v2.0</span>
             </div>
             <div className={styles.siteLabel}>
               {host ? siteDisplayName(host) : (studio.tabInfo?.title ?? 'Нет активной вкладки')}
@@ -180,6 +212,21 @@ export function PopupApp() {
 
         {attached ? (
           <div className={styles.row}>
+            <button
+              type="button"
+              className={`${styles.btn} ${studio.recording ? styles.btnRecLive : ''}`}
+              title={
+                studio.recording ? 'Остановить запись и скачать .webm' : 'Записать звук вкладки'
+              }
+              onClick={() => void studio.toggleRecording()}
+            >
+              {studio.recording ? (
+                <Square size={11} fill="currentColor" />
+              ) : (
+                <Circle size={11} fill="currentColor" />
+              )}
+              {studio.recording ? 'Стоп' : 'REC'}
+            </button>
             <button
               type="button"
               className={`${styles.btn} ${studio.dsp.bypassed ? '' : styles.btnActive}`}
@@ -192,7 +239,7 @@ export function PopupApp() {
               }
             >
               <Power size={13} />
-              {studio.dsp.bypassed ? 'Bypass' : 'Активен'}
+              {studio.dsp.bypassed ? 'Off' : 'On'}
             </button>
             <button
               type="button"
@@ -220,7 +267,7 @@ export function PopupApp() {
       {studio.error && <div className={styles.error}>{studio.error}</div>}
       {studio.notice && <div className={styles.notice}>{studio.notice}</div>}
 
-      {/* Interactive Mini-EQ (shows all up to 32 bands, drag 3–5 handles) + Presets */}
+      {/* Interactive Mini-EQ + Quick Presets + A/B Compare */}
       <div className={styles.card}>
         <PopupEqCanvas
           bands={studio.dsp.bands}
@@ -259,6 +306,37 @@ export function PopupApp() {
             ))}
           </select>
 
+          {/* A / B Compare */}
+          <div className={styles.abRow}>
+            <div className={styles.abGroup} role="group" aria-label="Сравнение A/B">
+              <button
+                type="button"
+                className={styles.abBtn}
+                aria-pressed={studio.abSlot === 'A'}
+                onClick={() => studio.switchAbSlot('A')}
+              >
+                A
+              </button>
+              <button
+                type="button"
+                className={styles.abBtn}
+                aria-pressed={studio.abSlot === 'B'}
+                onClick={() => studio.switchAbSlot('B')}
+              >
+                B
+              </button>
+            </div>
+            <button
+              type="button"
+              className={styles.tinyIconBtn}
+              title={`Скопировать ${studio.abSlot} → ${studio.abSlot === 'A' ? 'B' : 'A'}`}
+              onClick={studio.copyAbSlot}
+              style={{ width: 'auto', padding: '0 6px', fontSize: 10, fontWeight: 700 }}
+            >
+              {studio.abSlot}→{studio.abSlot === 'A' ? 'B' : 'A'}
+            </button>
+          </div>
+
           {host && (
             <button
               type="button"
@@ -270,7 +348,119 @@ export function PopupApp() {
             </button>
           )}
         </div>
+
+        {/* AutoEQ Headphone Selector */}
+        <div className={styles.row}>
+          <Toggle
+            checked={studio.dsp.autoeq.enabled}
+            ariaLabel="Включить AutoEQ наушников"
+            onChange={(enabled) =>
+              studio.updateDsp(
+                (d) => ({ ...d, autoeq: { ...d.autoeq, enabled } }),
+                enabled ? 'AutoEQ вкл.' : 'AutoEQ выкл.',
+              )
+            }
+          />
+          <select
+            className={styles.select}
+            value={studio.dsp.autoeq.modelId}
+            aria-label="Профиль наушников AutoEQ"
+            onChange={(e) => {
+              const p = findAutoEqProfile(e.target.value);
+              studio.updateDsp(
+                (d) => ({ ...d, autoeq: { enabled: true, modelId: e.target.value } }),
+                `AutoEQ: ${p?.name ?? e.target.value}`,
+              );
+            }}
+          >
+            {AUTOEQ_PROFILES.map((p) => (
+              <option key={p.id} value={p.id}>
+                AutoEQ: {p.name}
+              </option>
+            ))}
+          </select>
+        </div>
       </div>
+
+      {/* Tab Mixer (all audible & attached tabs) */}
+      {studio.audibleTabs.length > 0 && (
+        <div className={styles.card}>
+          <button
+            type="button"
+            className={styles.sectionBtn}
+            aria-expanded={mixerOpen}
+            onClick={() => {
+              setMixerOpen((v) => !v);
+              void studio.refreshAudibleTabs();
+            }}
+          >
+            <span className={styles.sectionTitle}>
+              <Layers size={14} />
+              Микшер вкладок
+              <span className={`${styles.badgePill} ${styles.badgePillLive}`}>
+                {studio.audibleTabs.length}
+              </span>
+            </span>
+            {mixerOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+
+          {mixerOpen && (
+            <div className={styles.mixerList}>
+              {studio.audibleTabs.map((t) => (
+                <div
+                  key={t.tabId}
+                  className={`${styles.mixerItem} ${t.tabId === studio.selectedTabId ? styles.mixerItemActive : ''}`}
+                >
+                  <div className={styles.mixerTop}>
+                    <button
+                      type="button"
+                      className={styles.mixerName}
+                      title="Переключить управление на эту вкладку"
+                      onClick={() => studio.setSelectedTabId(t.tabId)}
+                    >
+                      {siteDisplayName(t.host)} · {t.title}
+                    </button>
+                    <button
+                      type="button"
+                      className={styles.tinyIconBtn}
+                      title={t.muted ? 'Включить звук' : 'Заглушить вкладку'}
+                      onClick={() => void studio.setTabMute(t.tabId, !t.muted)}
+                    >
+                      {t.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                    </button>
+                  </div>
+                  <div className={styles.mixerControls}>
+                    {t.attached ? (
+                      <>
+                        <input
+                          type="range"
+                          className={styles.mixerRange}
+                          min={0}
+                          max={300}
+                          step={5}
+                          value={t.volumePct}
+                          aria-label={`Громкость ${t.title}`}
+                          onChange={(e) => studio.setTabVolume(t.tabId, Number(e.target.value))}
+                        />
+                        <span className={styles.mixerPct}>{t.volumePct}%</span>
+                      </>
+                    ) : (
+                      <button
+                        type="button"
+                        className={styles.pill}
+                        style={{ width: '100%' }}
+                        onClick={() => void studio.attachTab(t.tabId)}
+                      >
+                        Подключить DSP для регулировки громкости (0–300%)
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Main DSP Quick Rack */}
       <div className={styles.card}>
@@ -364,7 +554,7 @@ export function PopupApp() {
           )}
         </div>
 
-        {/* Stereo Width quick segmented bar */}
+        {/* Stereo Width */}
         <div className={styles.toggleBlock}>
           <div className={styles.toggleRow}>
             <span>Stereo Width</span>
@@ -416,7 +606,166 @@ export function PopupApp() {
         </div>
       </div>
 
-      {/* AirPods DSP Control (collapsible to stay super clean) */}
+      {/* Collapsible 3D Room · Pitch/Tempo · Delay · Balance L/R */}
+      <div className={styles.card}>
+        <button
+          type="button"
+          className={styles.sectionBtn}
+          aria-expanded={fxOpen}
+          onClick={() => setFxOpen((v) => !v)}
+        >
+          <span className={styles.sectionTitle}>
+            <Sparkles size={14} />
+            3D-комнаты · Pitch · Delay · Баланс
+            <span className={`${styles.badgePill} ${fxActive ? styles.badgePillLive : ''}`}>
+              {fxActive ? 'Активно' : 'Настроить'}
+            </span>
+          </span>
+          {fxOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+        </button>
+
+        {fxOpen && (
+          <>
+            <div className={styles.toggleBlock}>
+              <div className={styles.toggleRow}>
+                <span>3D-пространство (Reverb)</span>
+                <Toggle
+                  checked={studio.dsp.reverb.enabled}
+                  ariaLabel="Включить 3D-комнату"
+                  onChange={(enabled) =>
+                    studio.updateDsp(
+                      (d) => ({ ...d, reverb: { ...d.reverb, enabled } }),
+                      '3D Reverb',
+                    )
+                  }
+                />
+              </div>
+              {studio.dsp.reverb.enabled && (
+                <>
+                  <div className={styles.seg4}>
+                    {REVERB_SPACES.map((s) => (
+                      <button
+                        key={s.id}
+                        type="button"
+                        className={styles.segBtn}
+                        aria-pressed={studio.dsp.reverb.space === s.id}
+                        onClick={() =>
+                          studio.updateDsp(
+                            (d) => ({ ...d, reverb: { ...d.reverb, space: s.id } }),
+                            `3D: ${s.label}`,
+                          )
+                        }
+                      >
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
+                  <SliderControl
+                    label="Глубина (Wet)"
+                    value={studio.dsp.reverb.wet}
+                    min={0}
+                    max={100}
+                    step={1}
+                    defaultValue={22}
+                    displayValue={`${Math.round(studio.dsp.reverb.wet)}%`}
+                    onChange={(wet) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, reverb: { ...d.reverb, wet } }),
+                        'Reverb Wet',
+                        'pop-rev',
+                      )
+                    }
+                  />
+                </>
+              )}
+            </div>
+
+            <div className={styles.toggleBlock}>
+              <div className={styles.toggleRow}>
+                <span>Pitch &amp; Tempo</span>
+                <Toggle
+                  checked={studio.dsp.pitch.enabled}
+                  ariaLabel="Включить Pitch и Tempo"
+                  onChange={(enabled) =>
+                    studio.updateDsp(
+                      (d) => ({ ...d, pitch: { ...d.pitch, enabled } }),
+                      'Pitch/Tempo',
+                    )
+                  }
+                />
+              </div>
+              {studio.dsp.pitch.enabled && (
+                <>
+                  <SliderControl
+                    label="Pitch (Тональность)"
+                    value={studio.dsp.pitch.semitones}
+                    min={-12}
+                    max={12}
+                    step={0.5}
+                    defaultValue={0}
+                    displayValue={`${studio.dsp.pitch.semitones > 0 ? '+' : ''}${studio.dsp.pitch.semitones.toFixed(1)} st`}
+                    onChange={(semitones) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, pitch: { ...d.pitch, semitones } }),
+                        'Pitch',
+                        'pop-pitch',
+                      )
+                    }
+                  />
+                  <SliderControl
+                    label="Tempo (Скорость)"
+                    value={studio.dsp.pitch.tempo}
+                    min={0.5}
+                    max={2}
+                    step={0.05}
+                    defaultValue={1}
+                    displayValue={`${studio.dsp.pitch.tempo.toFixed(2)}×`}
+                    onChange={(tempo) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, pitch: { ...d.pitch, tempo } }),
+                        'Tempo',
+                        'pop-tempo',
+                      )
+                    }
+                  />
+                </>
+              )}
+            </div>
+
+            <SliderControl
+              label="Audio Delay (Lip-Sync)"
+              value={studio.dsp.delay.enabled ? studio.dsp.delay.delayMs : 0}
+              min={0}
+              max={500}
+              step={5}
+              defaultValue={0}
+              displayValue={`${studio.dsp.delay.enabled ? Math.round(studio.dsp.delay.delayMs) : 0} мс`}
+              onChange={(delayMs) =>
+                studio.updateDsp(
+                  (d) => ({ ...d, delay: { enabled: delayMs > 0, delayMs } }),
+                  'Audio Delay',
+                  'pop-delay',
+                )
+              }
+            />
+
+            <SliderControl
+              label="Баланс L / R"
+              value={studio.dsp.balance}
+              min={-1}
+              max={1}
+              step={0.02}
+              defaultValue={0}
+              displayValue={formatBalance(studio.dsp.balance)}
+              onChange={(balance) =>
+                studio.updateDsp((d) => ({ ...d, balance }), 'Stereo Balance', 'pop-bal')
+              }
+            />
+          </>
+        )}
+      </div>
+
+      {/* AirPods DSP Control */}
       <div className={styles.card}>
         <button
           type="button"
@@ -428,7 +777,7 @@ export function PopupApp() {
             <Headphones size={14} />
             AirPods DSP
             <span
-              className={`${styles.airpodsPill} ${airpodsInfo.detected || airpodsActive ? styles.airpodsPillLive : ''}`}
+              className={`${styles.badgePill} ${airpodsInfo.detected || airpodsActive ? styles.badgePillLive : ''}`}
             >
               {airpodsInfo.label ?? (airpodsActive ? 'Активен' : 'Настроить')}
             </span>
@@ -483,9 +832,9 @@ export function PopupApp() {
             </div>
 
             <p className={styles.tinyNote}>
-              Режим шумоподавления в браузере настраивает акустический DSP-профиль, а распознавание
-              разговора приглушает звук при вашей речи (через микрофон). Аппаратный чип Bluetooth
-              ANC AirPods доступен только из Пункта управления macOS.
+              Режим шума в браузере применяет акустический DSP-профиль, а распознавание разговора
+              приглушает звук вкладки (−15 dB) при вашей речи. Аппаратный ANC-чип AirPods
+              управляется через Пункт управления macOS.
             </p>
           </>
         )}
@@ -503,7 +852,7 @@ export function PopupApp() {
         <button
           type="button"
           className={styles.btn}
-          title="Сохранить текущие настройки (автосохранение тоже включено)"
+          title="Сохранить текущие настройки (автосохранение активно)"
           onClick={() => void studio.saveCurrentNow()}
         >
           <Save size={13} />
