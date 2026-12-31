@@ -1,11 +1,10 @@
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useRef, useState, type ChangeEvent } from 'react';
 import {
   ChevronDown,
   ChevronUp,
   Circle,
   Download,
   Globe,
-  Headphones,
   Layers,
   Maximize2,
   Power,
@@ -24,19 +23,8 @@ import { SliderControl } from '@/components/SliderControl';
 import { Toggle } from '@/components/Toggle';
 import { AUTOEQ_PROFILES, findAutoEqProfile } from '@/dsp/autoeq';
 import { COMPRESSOR_PRESETS, STEREO_MODE_WIDTH } from '@/dsp/presets';
-import type {
-  AirPodsNoiseMode,
-  CompressorPresetId,
-  EqBand,
-  ReverbSpace,
-  StereoMode,
-} from '@/dsp/types';
+import type { CompressorPresetId, EqBand, ReverbSpace, StereoMode } from '@/dsp/types';
 import { useAudioStudio } from '@/hooks/useAudioStudio';
-import {
-  detectAirPodsDevice,
-  ensureMicPermissionForConversation,
-  type DetectedAirPods,
-} from '@/services/airpods';
 import { siteDisplayName } from '@/services/siteMatcher';
 import { formatDb } from '@/utils/math';
 import styles from './PopupApp.module.css';
@@ -71,13 +59,6 @@ const REVERB_SPACES: readonly { id: ReverbSpace; label: string }[] = [
   { id: 'concert', label: 'Концерт' },
 ];
 
-const AIRPODS_NOISE_MODES: readonly { id: AirPodsNoiseMode; label: string }[] = [
-  { id: 'off', label: 'Выкл.' },
-  { id: 'transparency', label: 'Прозрачн.' },
-  { id: 'adaptive', label: 'Адаптив.' },
-  { id: 'anc', label: 'Шумопод.' },
-];
-
 function downloadJson(filename: string, content: string): void {
   const blob = new Blob([content], { type: 'application/json;charset=utf-8' });
   const url = URL.createObjectURL(blob);
@@ -97,22 +78,10 @@ export function PopupApp() {
   const studio = useAudioStudio();
   const [mixerOpen, setMixerOpen] = useState(false);
   const [fxOpen, setFxOpen] = useState(false);
-  const [airpodsOpen, setAirpodsOpen] = useState(false);
-  const [airpodsInfo, setAirpodsInfo] = useState<DetectedAirPods>({ detected: false, label: null });
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const attached = Boolean(studio.tabInfo?.attached);
   const host = studio.tabInfo?.host ?? '';
-
-  useEffect(() => {
-    let active = true;
-    void detectAirPodsDevice().then((res) => {
-      if (active) setAirpodsInfo(res);
-    });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   const updateBand = (id: string, patch: Partial<EqBand>, coalesceKey?: string) => {
     studio.updateDsp(
@@ -141,28 +110,6 @@ export function PopupApp() {
     );
   };
 
-  const setConversationAwareness = (enabled: boolean) => {
-    if (enabled) {
-      void (async () => {
-        const granted = await ensureMicPermissionForConversation();
-        studio.updateDsp(
-          (d) => ({ ...d, airpods: { ...d.airpods, conversationAwareness: true } }),
-          'Распознавание разговора: Вкл.',
-        );
-        if (!granted) {
-          studio.setError(
-            'Для автоприглушения при речи нужен доступ к микрофону (вы можете выдать его в настройках расширения).',
-          );
-        }
-      })();
-      return;
-    }
-    studio.updateDsp(
-      (d) => ({ ...d, airpods: { ...d.airpods, conversationAwareness: false } }),
-      'Распознавание разговора: Выкл.',
-    );
-  };
-
   const handleImportFile = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
     event.target.value = '';
@@ -186,8 +133,6 @@ export function PopupApp() {
     void chrome.tabs.create({ url: chrome.runtime.getURL(`options/index.html${query}`) });
   };
 
-  const airpodsActive =
-    studio.dsp.airpods.noiseMode !== 'off' || studio.dsp.airpods.conversationAwareness;
   const fxActive =
     studio.dsp.reverb.enabled ||
     studio.dsp.pitch.enabled ||
@@ -202,10 +147,14 @@ export function PopupApp() {
           <div>
             <div className={styles.brandRow}>
               <span className={styles.brandTitle}>Pulse+</span>
-              <span className={styles.ver}>v2.0</span>
+              <span className={styles.ver}>v2.0.1</span>
             </div>
             <div className={styles.siteLabel}>
-              {host ? siteDisplayName(host) : (studio.tabInfo?.title ?? 'Нет активной вкладки')}
+              {!studio.initialized
+                ? 'Загрузка…'
+                : host
+                  ? siteDisplayName(host)
+                  : (studio.tabInfo?.title ?? 'Нет активной вкладки')}
             </div>
           </div>
         </div>
@@ -255,11 +204,11 @@ export function PopupApp() {
           <button
             type="button"
             className={`${styles.btn} ${styles.btnPrimary}`}
-            disabled={studio.busy || studio.selectedTabId === null}
+            disabled={!studio.initialized || studio.busy || studio.selectedTabId === null}
             onClick={() => void studio.attachTab()}
           >
             <Radio size={13} />
-            Подключить
+            {studio.initialized ? 'Подключить' : 'Загрузка…'}
           </button>
         )}
       </header>
@@ -761,81 +710,6 @@ export function PopupApp() {
                 studio.updateDsp((d) => ({ ...d, balance }), 'Stereo Balance', 'pop-bal')
               }
             />
-          </>
-        )}
-      </div>
-
-      {/* AirPods DSP Control */}
-      <div className={styles.card}>
-        <button
-          type="button"
-          className={styles.sectionBtn}
-          aria-expanded={airpodsOpen}
-          onClick={() => setAirpodsOpen((v) => !v)}
-        >
-          <span className={styles.sectionTitle}>
-            <Headphones size={14} />
-            AirPods DSP
-            <span
-              className={`${styles.badgePill} ${airpodsInfo.detected || airpodsActive ? styles.badgePillLive : ''}`}
-            >
-              {airpodsInfo.label ?? (airpodsActive ? 'Активен' : 'Настроить')}
-            </span>
-          </span>
-          {airpodsOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
-
-        {airpodsOpen && (
-          <>
-            <div className={styles.toggleBlock}>
-              <span className={styles.subLabel}>Управление шумом</span>
-              <div className={styles.seg4} role="group" aria-label="Управление шумом AirPods">
-                {AIRPODS_NOISE_MODES.map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    className={styles.segBtn}
-                    aria-pressed={studio.dsp.airpods.noiseMode === m.id}
-                    onClick={() =>
-                      studio.updateDsp(
-                        (d) => ({ ...d, airpods: { ...d.airpods, noiseMode: m.id } }),
-                        `AirPods: ${m.label}`,
-                      )
-                    }
-                  >
-                    {m.label}
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            <div className={styles.toggleBlock}>
-              <span className={styles.subLabel}>Распознавание разговора</span>
-              <div className={styles.seg2} role="group" aria-label="Распознавание разговора">
-                <button
-                  type="button"
-                  className={styles.segBtn}
-                  aria-pressed={!studio.dsp.airpods.conversationAwareness}
-                  onClick={() => setConversationAwareness(false)}
-                >
-                  Выкл.
-                </button>
-                <button
-                  type="button"
-                  className={styles.segBtn}
-                  aria-pressed={studio.dsp.airpods.conversationAwareness}
-                  onClick={() => setConversationAwareness(true)}
-                >
-                  Вкл.
-                </button>
-              </div>
-            </div>
-
-            <p className={styles.tinyNote}>
-              Режим шума в браузере применяет акустический DSP-профиль, а распознавание разговора
-              приглушает звук вкладки (−15 dB) при вашей речи. Аппаратный ANC-чип AirPods
-              управляется через Пункт управления macOS.
-            </p>
           </>
         )}
       </div>

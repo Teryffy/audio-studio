@@ -25,14 +25,12 @@ const WAVE_POINTS = 128;
  *           → AutoEQ Headphone Correction (preamp + biquads)         │
  *           → Voice Enhancer (HPF + Dialogue + Presence + Clarity + Air)
  *           → Bass Processor (Sub-Bass + Bass + Punch)               │
- *           → AirPods Acoustic Voicing (Transparency/Adaptive/ANC)   │
  *           → Parametric EQ (up to 32 dynamic BiquadFilterNodes)     │
  *           → Parallel Compressor (Dry/Wet + Makeup Gain)            │
  *           → AudioWorklet (NR + Pitch Shifter + Warmth + M/S        │
  *               Stereo Width + Loudness Normalizer + Brickwall Limiter)
  *           → 3D Room / Convolver Reverb (Parallel Dry/Wet)          │
  *           → Lip-Sync DelayNode (0–500 ms)                          │
- *           → Conversation Awareness Auto-Ducking (-15 dB mic VAD)   │
  *           → Stereo L/R Balance (StereoPannerNode)                  │
  *           → outputGain → tabVolumeGain (0–300%) ───────────────────┤
  *                                                                    ▼
@@ -67,21 +65,6 @@ export class AudioStudioGraph {
   private readonly bassSub: BiquadFilterNode;
   private readonly bassBody: BiquadFilterNode;
   private readonly bassPunch: BiquadFilterNode;
-
-  // AirPods Acoustic Voicing & Conversation Awareness ducking
-  private readonly airpodsLow: BiquadFilterNode;
-  private readonly airpodsMid: BiquadFilterNode;
-  private readonly airpodsHigh: BiquadFilterNode;
-  private readonly conversationDuckGain: GainNode;
-  private micStream: MediaStream | null = null;
-  private micSource: MediaStreamAudioSourceNode | null = null;
-  private micFilter: BiquadFilterNode | null = null;
-  private micAnalyser: AnalyserNode | null = null;
-  private micBuf: Float32Array<ArrayBuffer> | null = null;
-  private micTimer: number | null = null;
-  private micLoading = false;
-  private lastVoiceMs = 0;
-  private conversationEnabled = false;
 
   // Parametric EQ dynamic chain anchor points
   private readonly eqInput: GainNode;
@@ -185,20 +168,6 @@ export class AudioStudioGraph {
     this.bassPunch.frequency.value = 150;
     this.bassPunch.Q.value = 1.45;
 
-    // AirPods DSP voicing
-    this.airpodsLow = ctx.createBiquadFilter();
-    this.airpodsLow.type = 'lowshelf';
-    this.airpodsLow.frequency.value = 110;
-
-    this.airpodsMid = ctx.createBiquadFilter();
-    this.airpodsMid.type = 'peaking';
-    this.airpodsMid.frequency.value = 2400;
-    this.airpodsMid.Q.value = 0.95;
-
-    this.airpodsHigh = ctx.createBiquadFilter();
-    this.airpodsHigh.type = 'highshelf';
-    this.airpodsHigh.frequency.value = 9800;
-
     this.eqInput = ctx.createGain();
     this.eqOutput = ctx.createGain();
 
@@ -228,9 +197,6 @@ export class AudioStudioGraph {
     // Lip-sync Delay (up to 1.0 s buffer)
     this.delayNode = ctx.createDelay(1.0);
     this.delayNode.delayTime.value = 0;
-
-    this.conversationDuckGain = ctx.createGain();
-    this.conversationDuckGain.gain.value = 1;
 
     this.balancePanner = ctx.createStereoPanner();
     this.balancePanner.pan.value = 0;
@@ -266,9 +232,6 @@ export class AudioStudioGraph {
       .connect(this.bassSub)
       .connect(this.bassBody)
       .connect(this.bassPunch)
-      .connect(this.airpodsLow)
-      .connect(this.airpodsMid)
-      .connect(this.airpodsHigh)
       .connect(this.eqInput);
 
     // Default direct link inside EQ stage until bands are applied
@@ -302,10 +265,9 @@ export class AudioStudioGraph {
     this.convolver.connect(this.reverbWetGain);
     this.reverbWetGain.connect(this.reverbSum);
 
-    // Delay -> Conversation Duck -> L/R Balance -> Output -> Tab Volume -> Wet Sum
+    // Delay -> L/R Balance -> Output -> Tab Volume -> Wet Sum
     this.reverbSum
       .connect(this.delayNode)
-      .connect(this.conversationDuckGain)
       .connect(this.balancePanner)
       .connect(this.outputGain)
       .connect(this.tabVolumeGain)
@@ -375,49 +337,6 @@ export class AudioStudioGraph {
     this.smooth(this.bassSub.gain, bOn ? (config.bass.subBass / 100) * 12 : 0);
     this.smooth(this.bassBody.gain, bOn ? (config.bass.bass / 100) * 11 : 0);
     this.smooth(this.bassPunch.gain, bOn ? (config.bass.punch / 100) * 8 : 0);
-
-    // 4b. AirPods DSP Acoustic Voicing & Conversation Awareness
-    const ap = config.airpods;
-    switch (ap.noiseMode) {
-      case 'transparency':
-        this.smooth(this.airpodsLow.frequency, 140);
-        this.smooth(this.airpodsLow.gain, -2.5);
-        this.smooth(this.airpodsMid.frequency, 2600);
-        this.smooth(this.airpodsMid.gain, 3.2);
-        this.smooth(this.airpodsHigh.frequency, 9500);
-        this.smooth(this.airpodsHigh.gain, 2.8);
-        break;
-      case 'adaptive':
-        this.smooth(this.airpodsLow.frequency, 110);
-        this.smooth(this.airpodsLow.gain, -1.0);
-        this.smooth(this.airpodsMid.frequency, 2200);
-        this.smooth(this.airpodsMid.gain, 1.8);
-        this.smooth(this.airpodsHigh.frequency, 10500);
-        this.smooth(this.airpodsHigh.gain, 1.2);
-        break;
-      case 'anc':
-        this.smooth(this.airpodsLow.frequency, 85);
-        this.smooth(this.airpodsLow.gain, 2.8);
-        this.smooth(this.airpodsMid.frequency, 420);
-        this.smooth(this.airpodsMid.gain, -1.5);
-        this.smooth(this.airpodsHigh.frequency, 8500);
-        this.smooth(this.airpodsHigh.gain, 1.4);
-        break;
-      default:
-        this.smooth(this.airpodsLow.gain, 0);
-        this.smooth(this.airpodsMid.gain, 0);
-        this.smooth(this.airpodsHigh.gain, 0);
-        break;
-    }
-
-    if (ap.conversationAwareness !== this.conversationEnabled) {
-      this.conversationEnabled = ap.conversationAwareness;
-      if (ap.conversationAwareness) {
-        void this.startMicVad();
-      } else {
-        this.stopMicVad();
-      }
-    }
 
     // 5. Parametric EQ (up to 32 bands)
     this.applyEqBands(config);
@@ -553,79 +472,6 @@ export class AudioStudioGraph {
     }
   }
 
-  private async startMicVad(): Promise<void> {
-    if (this.micStream || this.micLoading || !navigator.mediaDevices?.getUserMedia) return;
-    this.micLoading = true;
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: true,
-          noiseSuppression: true,
-          autoGainControl: true,
-        },
-        video: false,
-      });
-      if (!this.conversationEnabled) {
-        for (const t of stream.getTracks()) t.stop();
-        return;
-      }
-      this.micStream = stream;
-      this.micSource = this.ctx.createMediaStreamSource(stream);
-      this.micFilter = this.ctx.createBiquadFilter();
-      this.micFilter.type = 'bandpass';
-      this.micFilter.frequency.value = 1200;
-      this.micFilter.Q.value = 0.7;
-
-      this.micAnalyser = this.ctx.createAnalyser();
-      this.micAnalyser.fftSize = 512;
-      this.micBuf = new Float32Array(new ArrayBuffer(this.micAnalyser.fftSize * 4));
-
-      this.micSource.connect(this.micFilter);
-      this.micFilter.connect(this.micAnalyser);
-
-      this.micTimer = window.setInterval(() => {
-        if (!this.micAnalyser || !this.micBuf) return;
-        this.micAnalyser.getFloatTimeDomainData(this.micBuf);
-        let sumSq = 0;
-        for (const sample of this.micBuf) sumSq += sample * sample;
-        const rms = Math.sqrt(sumSq / this.micBuf.length);
-        const now = performance.now();
-        if (rms > 0.032) {
-          this.lastVoiceMs = now;
-          this.smooth(this.conversationDuckGain.gain, 0.18, 0.07);
-        } else if (now - this.lastVoiceMs > 1800) {
-          this.smooth(this.conversationDuckGain.gain, 1, 0.25);
-        }
-      }, 110);
-    } catch {
-      this.smooth(this.conversationDuckGain.gain, 1, 0.1);
-    } finally {
-      this.micLoading = false;
-    }
-  }
-
-  private stopMicVad(): void {
-    if (this.micTimer !== null) {
-      window.clearInterval(this.micTimer);
-      this.micTimer = null;
-    }
-    try {
-      this.micSource?.disconnect();
-      this.micFilter?.disconnect();
-    } catch {
-      /* ignore */
-    }
-    if (this.micStream) {
-      for (const track of this.micStream.getTracks()) track.stop();
-      this.micStream = null;
-    }
-    this.micSource = null;
-    this.micFilter = null;
-    this.micAnalyser = null;
-    this.micBuf = null;
-    this.smooth(this.conversationDuckGain.gain, 1, 0.15);
-  }
-
   isRecording(): boolean {
     return this.recorder !== null && this.recorder.state === 'recording';
   }
@@ -737,7 +583,6 @@ export class AudioStudioGraph {
   }
 
   async destroy(): Promise<void> {
-    this.stopMicVad();
     if (this.recorder && this.recorder.state !== 'inactive') {
       try {
         this.recorder.stop();

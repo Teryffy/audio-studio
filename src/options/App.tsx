@@ -392,7 +392,7 @@ export function App() {
             onClick={() => setActiveTab('enhancers')}
           >
             <Sparkles size={15} />
-            Bass, Voice, Stereo &amp; AirPods
+            Bass, Voice, Stereo &amp; Loudness
           </button>
           <button
             type="button"
@@ -439,7 +439,6 @@ export function App() {
             voice={studio.dsp.voice}
             stereo={studio.dsp.stereo}
             loudness={studio.dsp.loudness}
-            airpods={studio.dsp.airpods}
             onChangeBass={(patch, label, key) =>
               studio.updateDsp((d) => ({ ...d, bass: { ...d.bass, ...patch } }), label, key)
             }
@@ -452,10 +451,6 @@ export function App() {
             onChangeLoudness={(patch, label, key) =>
               studio.updateDsp((d) => ({ ...d, loudness: { ...d.loudness, ...patch } }), label, key)
             }
-            onChangeAirPods={(patch, label) =>
-              studio.updateDsp((d) => ({ ...d, airpods: { ...d.airpods, ...patch } }), label)
-            }
-            onError={studio.setError}
           />
         )}
 
@@ -526,7 +521,7 @@ export function App() {
             <span className={styles.kbd}>Alt+Shift+,</span> — переключение пресетов ·{' '}
             <span className={styles.kbd}>Ctrl/Cmd+Z</span> — Undo/Redo
           </span>
-          <span>Pulse+ v2.0.0 · Web Audio API + AudioWorklet</span>
+          <span>Pulse+ v2.0.1 · Web Audio API + AudioWorklet</span>
         </footer>
       </div>
     </div>

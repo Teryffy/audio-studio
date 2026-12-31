@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 export interface HistoryEntry<T> {
   id: string;
@@ -120,15 +120,18 @@ export function useUndoRedo<T>(initialValue: T): UndoRedoApi<T> {
     return structuredClone(target.value);
   }, []);
 
-  return {
-    entries: state.entries,
-    index: state.index,
-    canUndo: state.index > 0,
-    canRedo: state.index < state.entries.length - 1,
-    resetHistory,
-    push,
-    undo,
-    redo,
-    jumpTo,
-  };
+  return useMemo(
+    () => ({
+      entries: state.entries,
+      index: state.index,
+      canUndo: state.index > 0,
+      canRedo: state.index < state.entries.length - 1,
+      resetHistory,
+      push,
+      undo,
+      redo,
+      jumpTo,
+    }),
+    [state.entries, state.index, resetHistory, push, undo, redo, jumpTo],
+  );
 }

@@ -163,10 +163,6 @@ export function createDefaultDspConfig(): DspConfig {
       enabled: false,
       targetLufs: -14,
     },
-    airpods: {
-      noiseMode: 'off',
-      conversationAwareness: false,
-    },
     autoeq: {
       enabled: false,
       modelId: 'airpods-pro-2',

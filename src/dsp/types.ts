@@ -85,14 +85,6 @@ export interface LoudnessConfig {
   targetLufs: number;
 }
 
-export type AirPodsNoiseMode = 'off' | 'transparency' | 'adaptive' | 'anc';
-
-export interface AirPodsConfig {
-  noiseMode: AirPodsNoiseMode;
-  /** Browser-side Conversation Awareness (voice-activity ducking / speech comfort). */
-  conversationAwareness: boolean;
-}
-
 export interface AutoEqConfig {
   enabled: boolean;
   /** Model ID from AUTOEQ_PROFILES (e.g. `airpods-pro-2`, `sony-xm5`). */
@@ -140,7 +132,6 @@ export interface DspConfig {
   voice: VoiceConfig;
   stereo: StereoConfig;
   loudness: LoudnessConfig;
-  airpods: AirPodsConfig;
   autoeq: AutoEqConfig;
   delay: DelayConfig;
   reverb: ReverbConfig;

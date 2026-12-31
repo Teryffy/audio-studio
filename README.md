@@ -6,7 +6,7 @@
 
 **Профессиональная Web Audio API + AudioWorklet DSP-студия прямо в браузере**
 
-![Version](https://img.shields.io/badge/Version-2.0.0-30d158?style=flat-square)
+![Version](https://img.shields.io/badge/Version-2.0.1-30d158?style=flat-square)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-0a84ff?style=flat-square)
 ![Web Audio API](https://img.shields.io/badge/DSP-Web_Audio_%2B_AudioWorklet-6366f1?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0_Strict-3178c6?style=flat-square)
@@ -31,7 +31,7 @@
 - [Горячие клавиши](#горячие-клавиши)
 - [Архитектура проекта](#архитектура-проекта)
 - [Скрипты разработки](#скрипты-разработки)
-- [Ограничения Manifest V3, Web Audio API и AirPods](#ограничения-manifest-v3-web-audio-api-и-airpods)
+- [Ограничения Manifest V3 и Web Audio API](#ограничения-manifest-v3-и-web-audio-api)
 
 ---
 
@@ -52,7 +52,6 @@
 | **3D-комнаты (Convolver Reverb)**      | Свёрточная реверберация с 4 акустическими пространствами (**Комната, Студия, Зал, Концерт**) и регулировкой `Wet`.                                                                                                                                                                                                                        |
 | **Pitch & Tempo и Lip-Sync Delay**     | Сдвиг тональности в реальном времени (`-12 .. +12` полутонов в AudioWorklet), скорость медиа (`0.5×–2.0×`) и задержка синхронизации звука `0–500 мс` для Bluetooth/стримов.                                                                                                                                                               |
 | **Авто-ночной режим и Запись (REC)**   | Автоматическое включение **Night Mode + Limiter** по расписанию (через `chrome.alarms`) и запись обработанного звука вкладки в файл `.webm` (Opus 192 kbps) в 1 клик.                                                                                                                                                                     |
-| **AirPods DSP**                        | Определение подключённых AirPods, профили **Управление шумом** (`Выкл.`, `Прозрачность`, `Адаптивность`, `Шумоподавление`) и **Распознавание разговора** (`Выкл.` / `Вкл.` — плавное автоприглушение звука вкладки на −15 dB при вашей речи через микрофон).                                                                              |
 | **Визуализация 60 FPS**                | **FFT Spectrum Analyzer** (на фоне EQ и отдельным модулем), **Oscilloscope (Waveform)**, стерео-пикметры `OUT L / R`, индикатор `Gain Reduction` и оценка `LUFS`.                                                                                                                                                                         |
 | **Готовые пресеты и Профили сайтов**   | Включает быстрые пресеты **Hot (Драйв)**, **Stable (Стабильный)**, **Flat**, **Bass Studio**, **Vocal**, **Cinema**, **Night**, **Gaming**, **Electronic**, **Warm Analog** + автопрофили по доменам (**YouTube, Twitch, Spotify, Netflix, Kick, SoundCloud**).                                                                           |
 | **Автосохранение, Undo/Redo и Бэкап**  | Мгновенное сохранение каждого изменения в `chrome.storage.local` + `chrome.storage.sync`, кнопка явного сохранения, **Undo / Redo (`Ctrl/Cmd + Z`)** до 50 шагов и экспорт/импорт всех настроек в `.json` файл.                                                                                                                           |
@@ -66,8 +65,8 @@
 - **Мини-эквалайзер + живой FFT:** отображает полную кривую **всех полос (до 32)** и позволяет напрямую перетаскивать **3–5 опорных точек** (двойной клик сбрасывает точку в `0 dB`).
 - **Быстрые пресеты:** переключение `Hot`, `Stable`, `Flat`, `Bass`, `Vocal` в один клик + выбор любого пользовательского или Ears-пресета.
 - **Умный Compressor:** при включении тумблера раскрывает **5 кнопок пресетов** (`Streaming`, `Music`, `Movies`, `Voice`, `Night`).
-- **Stereo Width, Bass Boost, Voice Clarity, Preamp и Brickwall Limiter.**
-- **Секция AirPods DSP:** переключение режимов шума и распознавания разговора.
+- **Stereo Width, Bass Boost, Voice Clarity, Preamp, AutoEQ, Микшер вкладок и Brickwall Limiter.**
+- **3D-комнаты, Pitch/Tempo, Delay, Баланс L/R, A/B-сравнение и кнопка записи `REC`.**
 - **Сохранение и файлы:** кнопки **«Сохранить»**, **«В файл»** (экспорт `.json`) и **«Из файла»** (импорт бэкапа или пресетов Ears).
 
 ---
@@ -78,16 +77,17 @@
 flowchart LR
   SRC["Tab Audio Stream\n(chrome.tabCapture)"] --> PRE["Preamp Gain"]
   SRC -. "Click-free Bypass" .-> SUM["Master Sum"]
-  PRE --> VOICE["Voice Enhancer\nHPF · Dialogue · Presence · Clarity · Air"]
+  PRE --> AUTOEQ["AutoEQ Headphone Correction"]
+  AUTOEQ --> VOICE["Voice Enhancer\nHPF · Dialogue · Presence · Clarity · Air"]
   VOICE --> BASS["Bass Processor\nSub · Bass · Punch"]
-  BASS --> AP["AirPods DSP\nTransparency · Adaptive · ANC Voicing"]
-  AP --> EQ["Parametric EQ\n1..32 Biquad Filters"]
+  BASS --> EQ["Parametric EQ\n1..32 Biquad Filters"]
   EQ --> COMP["Parallel Compressor\nDynamics + Makeup + Dry/Wet"]
-  COMP --> AW["AudioWorkletProcessor\nNoise Reduction · Bass Warmth · M/S Stereo · Loudness · 5ms Brickwall Limiter"]
-  AW --> DUCK["Conversation Awareness\nMic VAD Auto-Ducking (-15 dB)"]
-  DUCK --> OUT["Output Gain"]
+  COMP --> AW["AudioWorkletProcessor\nNR · Pitch Shifter · Warmth · M/S Stereo · Loudness · 5ms Brickwall Limiter"]
+  AW --> REV["3D Convolver Reverb + Lip-Sync Delay + L/R Balance"]
+  REV --> OUT["Output Gain + Tab Volume (0–300%)"]
   OUT --> SUM
   SUM --> ANA["AnalyserNode\n60 FPS FFT + Oscilloscope"]
+  SUM --> REC["MediaRecorder (REC .webm)"]
   SUM --> DEST["AudioContext.destination"]
 ```
 
@@ -157,16 +157,16 @@ scripts/
   zip.mjs                      # Упаковка release/pulse-plus-<version>.zip
 src/
   assets/                      # brand.svg и Liquid Glass токены (tahoe.css)
-  audio-engine/                # AudioStudioGraph (DSP + AirPods + VAD) и AudioEngineManager
-  background/                  # MV3 Service Worker, управление tabCapture, профили сайтов, хоткеи
-  components/                  # EqCanvas, PopupEqCanvas, VisualizerCanvas, BandEditor, CompressorPanel, EnhancersPanel, PresetsPanel
-  content/                     # Лёгкий Shadow DOM HUD-индикатор для горячих клавиш
-  dsp/                         # Типы DSP, точная математика biquad (RBJ), фабричные пресеты, earsCompat
-  hooks/                       # useAudioStudio (60 FPS Port) и useUndoRedo
-  offscreen/                   # Offscreen Document хост Web Audio и 60 FPS таймер стриминга метрик
+  audio-engine/                # AudioStudioGraph, Reverb IR и AudioEngineManager
+  background/                  # MV3 Service Worker, tabCapture, микшер, расписание и запись
+  components/                  # EqCanvas, PopupEqCanvas, VisualizerCanvas, BandEditor, CompressorPanel, EnhancersPanel, SpaceAndToolsPanel, PresetsPanel
+  content/                     # Shadow DOM HUD-индикатор и управление Tempo
+  dsp/                         # Типы DSP, математика biquad (RBJ), AutoEQ, пресеты, earsCompat
+  hooks/                       # useAudioStudio (60 FPS Port, A/B) и useUndoRedo
+  offscreen/                   # Offscreen Document хост Web Audio, REC и 60 FPS стриминга
   options/                     # Полноэкранная DSP-станция Pulse+
-  popup/                       # Быстрый Liquid Glass Popup (мини-EQ, 5 пресетов компрессора, AirPods DSP)
-  services/                    # messages, siteMatcher, airpods
+  popup/                       # Быстрый Liquid Glass Popup (мини-EQ, микшер вкладок, AutoEQ, A/B)
+  services/                    # messages, siteMatcher
   storage/                     # chrome.storage.sync + local fallback + экспорт/импорт бэкапа
   utils/                       # Логарифмическая частотная и dB математика
 ```
@@ -187,9 +187,8 @@ npm run icons         # Перегенерация PNG-иконок
 
 ---
 
-## Ограничения Manifest V3, Web Audio API и AirPods
+## Ограничения Manifest V3 и Web Audio API
 
-- **Аппаратное шумоподавление AirPods:** Chromium-расширения работают в песочнице и не имеют доступа к закрытому Bluetooth-протоколу Apple AAP (L2CAP), поэтому аппаратный чип ANC/Прозрачности на самих наушниках переключается только через Пункт управления macOS. Внутри браузера **Pulse+** определяет AirPods, применяет акустическую DSP-коррекцию под выбранный режим и реализует реальное **Распознавание разговора** (плавно приглушает звук вкладки на −15 dB по голосу в микрофон).
 - **Обязательный user gesture для захвата вкладки:** Chromium не позволяет расширениям молча перехватывать звук фоновых вкладок без действия пользователя. Подключение выполняется в 1 клик через иконку **Pulse+** или нажатием `Alt + Shift + E`.
 - **CORS и DRM-защищённые плееры:** используется `chrome.tabCapture` + Offscreen AudioContext — звук обрабатывается на уровне аудиопотока вкладки, без сбоев на Spotify/Netflix/SoundCloud.
 - **Lookahead-задержка лимитера:** истинный Brickwall Limiter использует 5 мс lookahead-буфер (не ощущается при просмотре видео и в играх, но гарантирует отсутствие клиппинга).

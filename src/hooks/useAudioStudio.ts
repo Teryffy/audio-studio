@@ -42,12 +42,20 @@ export function useAudioStudio(explicitTabId?: number) {
   const [activePresetId, setActivePresetId] = useState<string>('factory-flat');
   const [recording, setRecording] = useState(false);
   const [abSlot, setAbSlot] = useState<AbSlot>('A');
+  const [initialized, setInitialized] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
 
   const metersRef = useRef<MeterSnapshot | null>(null);
   const history = useUndoRedo<DspConfig>(createDefaultDspConfig());
+  const {
+    resetHistory,
+    push: pushHistory,
+    undo: undoHistory,
+    redo: redoHistory,
+    jumpTo: jumpToHistory,
+  } = history;
   const studioRef = useRef(studio);
   const abBankRef = useRef<{ A: DspConfig; B: DspConfig }>({
     A: createDefaultDspConfig(),
@@ -129,7 +137,7 @@ export function useAudioStudio(explicitTabId?: number) {
           setActivePresetId(info.activePresetId);
           abBankRef.current = { A: structuredClone(info.dsp), B: structuredClone(info.dsp) };
           setAbSlot('A');
-          history.resetHistory(info.dsp, 'Текущее состояние вкладки');
+          resetHistory(info.dsp, 'Текущее состояние вкладки');
         } else {
           const stored = await loadStudioState();
           setTabInfo(null);
@@ -141,13 +149,15 @@ export function useAudioStudio(explicitTabId?: number) {
             B: structuredClone(stored.currentDsp),
           };
           setAbSlot('A');
-          history.resetHistory(stored.currentDsp, 'Сохранённые настройки');
+          resetHistory(stored.currentDsp, 'Сохранённые настройки');
         }
       } catch (err) {
         setError(errorMessage(err));
+      } finally {
+        setInitialized(true);
       }
     },
-    [history],
+    [resetHistory],
   );
 
   useEffect(() => {
@@ -159,8 +169,6 @@ export function useAudioStudio(explicitTabId?: number) {
           sendToBackground('tab:list-audible', {}),
         ]);
         if (!active) return;
-        setAttachedTabs(list);
-        setAudibleTabs(aud);
 
         let targetId = explicitTabId ?? null;
         if (targetId === null) {
@@ -172,20 +180,25 @@ export function useAudioStudio(explicitTabId?: number) {
           }
         }
         if (!active) return;
-        setSelectedTabId(targetId);
 
         if (targetId !== null) {
           const info = await sendToBackground('tab:get-state', { tabId: targetId });
           if (!active) return;
+          setAttachedTabs(list);
+          setAudibleTabs(aud);
+          setSelectedTabId(targetId);
           setTabInfo(info);
           setDsp(info.dsp);
           setRecording(info.recording);
           setActivePresetId(info.activePresetId);
           abBankRef.current = { A: structuredClone(info.dsp), B: structuredClone(info.dsp) };
-          history.resetHistory(info.dsp, 'Текущее состояние вкладки');
+          resetHistory(info.dsp, 'Текущее состояние вкладки');
         } else {
           const stored = await loadStudioState();
           if (!active) return;
+          setAttachedTabs(list);
+          setAudibleTabs(aud);
+          setSelectedTabId(null);
           setTabInfo(null);
           setDsp(stored.currentDsp);
           setRecording(false);
@@ -194,16 +207,18 @@ export function useAudioStudio(explicitTabId?: number) {
             A: structuredClone(stored.currentDsp),
             B: structuredClone(stored.currentDsp),
           };
-          history.resetHistory(stored.currentDsp, 'Сохранённые настройки');
+          resetHistory(stored.currentDsp, 'Сохранённые настройки');
         }
       } catch (err) {
         if (active) setError(errorMessage(err));
+      } finally {
+        if (active) setInitialized(true);
       }
     })();
     return () => {
       active = false;
     };
-  }, [explicitTabId, history]);
+  }, [explicitTabId, resetHistory]);
 
   useEffect(() => {
     if (!tabInfo?.attached || selectedTabId === null) {
@@ -266,7 +281,7 @@ export function useAudioStudio(explicitTabId?: number) {
       setDsp((prev) => {
         const next = updater(structuredClone(prev));
         abBankRef.current[abSlotRef.current] = structuredClone(next);
-        history.push(next, label, coalesceKey);
+        pushHistory(next, label, coalesceKey);
 
         void saveCurrentDsp(next);
 
@@ -276,7 +291,7 @@ export function useAudioStudio(explicitTabId?: number) {
         return next;
       });
     },
-    [history, selectedTabId],
+    [pushHistory, selectedTabId],
   );
 
   const switchAbSlot = useCallback(
@@ -420,7 +435,7 @@ export function useAudioStudio(explicitTabId?: number) {
       const preset = allPresets.find((p) => p.id === presetId);
       if (!preset) return;
       const cloned = structuredClone(preset.dsp);
-      history.push(cloned, `Пресет: ${preset.name}`);
+      pushHistory(cloned, `Пресет: ${preset.name}`);
       pushDspLive(cloned, preset.id);
       if (selectedTabId !== null) {
         const info = await sendToBackground('tab:apply-preset', {
@@ -431,7 +446,7 @@ export function useAudioStudio(explicitTabId?: number) {
       }
       flashNotice(`Применён пресет «${preset.name}»`);
     },
-    [allPresets, history, pushDspLive, selectedTabId, flashNotice],
+    [allPresets, pushHistory, pushDspLive, selectedTabId, flashNotice],
   );
 
   const saveNewPreset = useCallback(
@@ -513,7 +528,7 @@ export function useAudioStudio(explicitTabId?: number) {
       const first = bundle.presets[0];
       if (first) {
         const cloned = structuredClone(first.dsp);
-        history.push(
+        pushHistory(
           cloned,
           `Импорт (${bundle.format === 'ears' ? 'Ears' : 'Studio'}): ${first.name}`,
         );
@@ -523,7 +538,7 @@ export function useAudioStudio(explicitTabId?: number) {
       flashNotice(`Импортировано пресетов (${label}): ${bundle.presets.length}`);
       return bundle;
     },
-    [history, pushDspLive, flashNotice],
+    [pushHistory, pushDspLive, flashNotice],
   );
 
   const setSiteProfile = useCallback(
@@ -570,21 +585,21 @@ export function useAudioStudio(explicitTabId?: number) {
   }, []);
 
   const performUndo = useCallback(() => {
-    const prev = history.undo();
+    const prev = undoHistory();
     if (prev) pushDspLive(prev);
-  }, [history, pushDspLive]);
+  }, [undoHistory, pushDspLive]);
 
   const performRedo = useCallback(() => {
-    const next = history.redo();
+    const next = redoHistory();
     if (next) pushDspLive(next);
-  }, [history, pushDspLive]);
+  }, [redoHistory, pushDspLive]);
 
   const jumpHistory = useCallback(
     (idx: number) => {
-      const target = history.jumpTo(idx);
+      const target = jumpToHistory(idx);
       if (target) pushDspLive(target);
     },
-    [history, pushDspLive],
+    [jumpToHistory, pushDspLive],
   );
 
   const exportFullBackup = useCallback(() => exportFullSettingsBackup(), []);
@@ -593,11 +608,11 @@ export function useAudioStudio(explicitTabId?: number) {
     async (rawJson: string) => {
       const next = await importFullSettingsBackup(rawJson);
       setStudio(next);
-      history.push(next.currentDsp, 'Импорт полного бэкапа');
+      pushHistory(next.currentDsp, 'Импорт полного бэкапа');
       pushDspLive(next.currentDsp, next.activePresetId);
       flashNotice('Все настройки и пресеты успешно импортированы');
     },
-    [history, pushDspLive, flashNotice],
+    [pushHistory, pushDspLive, flashNotice],
   );
 
   useEffect(() => {
@@ -632,6 +647,7 @@ export function useAudioStudio(explicitTabId?: number) {
     switchAbSlot,
     copyAbSlot,
     metersRef,
+    initialized,
     busy,
     error,
     setError,
