@@ -1,11 +1,13 @@
 import { COMPRESSOR_PRESETS } from '@/dsp/presets';
 import type { CompressorConfig, CompressorPresetId, LimiterConfig } from '@/dsp/types';
+import { createTranslator, type UiLocale } from '@/utils/i18n';
 import { formatDb } from '@/utils/math';
 import { SliderControl } from './SliderControl';
 import { Toggle } from './Toggle';
 import styles from './CompressorPanel.module.css';
 
 interface Props {
+  locale: UiLocale;
   compressor: CompressorConfig;
   limiter: LimiterConfig;
   onChangeCompressor: (
@@ -38,11 +40,13 @@ function buildTransferPath(c: CompressorConfig): string {
 }
 
 export function CompressorPanel({
+  locale,
   compressor,
   limiter,
   onChangeCompressor,
   onChangeLimiter,
 }: Props) {
+  const t = createTranslator(locale);
   const presetEntries = Object.entries(COMPRESSOR_PRESETS) as [
     Exclude<CompressorPresetId, 'custom'>,
     (typeof COMPRESSOR_PRESETS)[Exclude<CompressorPresetId, 'custom'>],
@@ -50,7 +54,10 @@ export function CompressorPanel({
 
   const applyPreset = (id: Exclude<CompressorPresetId, 'custom'>) => {
     const p = COMPRESSOR_PRESETS[id];
-    onChangeCompressor({ enabled: true, preset: id, ...p.config }, `Компрессор: ${p.label}`);
+    onChangeCompressor(
+      { enabled: true, preset: id, ...p.config },
+      `${t('Compressor', 'Компрессор')}: ${p.label}`,
+    );
   };
 
   return (
@@ -59,18 +66,32 @@ export function CompressorPanel({
         <div className={styles.cardHeader}>
           <div className={styles.titleGroup}>
             <h3 className={styles.title}>Dynamics Compressor</h3>
-            <span className={styles.sub}>Параллельная компрессия с Dry/Wet и Makeup Gain</span>
+            <span className={styles.sub}>
+              {t(
+                'Parallel compression with Dry/Wet blend and Makeup Gain',
+                'Параллельная компрессия с Dry/Wet и Makeup Gain',
+              )}
+            </span>
           </div>
           <Toggle
             checked={compressor.enabled}
-            ariaLabel="Включить компрессор"
+            ariaLabel={t('Enable compressor', 'Включить компрессор')}
             onChange={(enabled) =>
-              onChangeCompressor({ enabled }, enabled ? 'Компрессор вкл.' : 'Компрессор выкл.')
+              onChangeCompressor(
+                { enabled },
+                enabled
+                  ? t('Compressor enabled', 'Компрессор вкл.')
+                  : t('Compressor disabled', 'Компрессор выкл.'),
+              )
             }
           />
         </div>
 
-        <div className={styles.presets} role="group" aria-label="Пресеты компрессора">
+        <div
+          className={styles.presets}
+          role="group"
+          aria-label={t('Compressor presets', 'Пресеты компрессора')}
+        >
           {presetEntries.map(([id, item]) => (
             <button
               key={id}
@@ -85,7 +106,7 @@ export function CompressorPanel({
         </div>
 
         <div className={styles.compBody}>
-          <div className={styles.curveBox} aria-label="Кривая компрессии">
+          <div className={styles.curveBox} aria-label={t('Compression curve', 'Кривая компрессии')}>
             <svg viewBox="0 0 150 150" width="150" height="150">
               <line
                 x1="5"
@@ -210,13 +231,23 @@ export function CompressorPanel({
         <div className={styles.cardHeader}>
           <div className={styles.titleGroup}>
             <h3 className={styles.title}>Brickwall Limiter</h3>
-            <span className={styles.sub}>5 ms Lookahead AudioWorklet — защита от клиппинга</span>
+            <span className={styles.sub}>
+              {t(
+                '5 ms Lookahead AudioWorklet — prevents digital clipping',
+                '5 ms Lookahead AudioWorklet — защита от клиппинга',
+              )}
+            </span>
           </div>
           <Toggle
             checked={limiter.enabled}
-            ariaLabel="Включить Brickwall Limiter"
+            ariaLabel={t('Enable Brickwall Limiter', 'Включить Brickwall Limiter')}
             onChange={(enabled) =>
-              onChangeLimiter({ enabled }, enabled ? 'Limiter вкл.' : 'Limiter выкл.')
+              onChangeLimiter(
+                { enabled },
+                enabled
+                  ? t('Limiter enabled', 'Limiter вкл.')
+                  : t('Limiter disabled', 'Limiter выкл.'),
+              )
             }
           />
         </div>
@@ -247,8 +278,17 @@ export function CompressorPanel({
         </div>
 
         <div className={styles.safeBadge}>
-          True Lookahead Brickwall Limiter удерживает пики строго ниже{' '}
-          <strong>{limiter.ceiling.toFixed(1)} dBFS</strong> даже при экстремальном Bass Boost.
+          {locale === 'ru' ? (
+            <>
+              True Lookahead Brickwall Limiter удерживает пики строго ниже{' '}
+              <strong>{limiter.ceiling.toFixed(1)} dBFS</strong> даже при экстремальном Bass Boost.
+            </>
+          ) : (
+            <>
+              True Lookahead Brickwall Limiter holds peaks strictly below{' '}
+              <strong>{limiter.ceiling.toFixed(1)} dBFS</strong> even under extreme Bass Boost.
+            </>
+          )}
         </div>
       </section>
     </div>

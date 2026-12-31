@@ -215,7 +215,7 @@ export function parsePresetImport(rawJson: string): ImportedPresetBundle {
   try {
     parsed = JSON.parse(rawJson);
   } catch {
-    throw new Error('Файл не является корректным JSON.');
+    throw new Error('File is not valid JSON.');
   }
 
   // Case 1: Single Ears preset `{ frequencies, gains, qs }`
@@ -308,6 +308,6 @@ export function parsePresetImport(rawJson: string): ImportedPresetBundle {
   }
 
   throw new Error(
-    'Не удалось распознать формат пресета. Поддерживаются JSON-файлы Audio Studio и «Ears: Bass Boost, EQ Any Audio!».',
+    'Unrecognized preset format. Supports Pulse+ JSON and "Ears: Bass Boost, EQ Any Audio!" JSON files.',
   );
 }

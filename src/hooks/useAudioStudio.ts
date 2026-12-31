@@ -22,6 +22,7 @@ import {
   type StudioPreferences,
   type StudioState,
 } from '@/storage/storage';
+import { createTranslator } from '@/utils/i18n';
 import { useUndoRedo } from './useUndoRedo';
 
 export interface AttachedTabSummary {
@@ -77,7 +78,8 @@ export function useAudioStudio(explicitTabId?: number) {
     const root = document.documentElement;
     if (studio.preferences.theme === 'system') delete root.dataset.theme;
     else root.dataset.theme = studio.preferences.theme;
-  }, [studio.preferences.theme]);
+    root.lang = studio.preferences.locale;
+  }, [studio.preferences.theme, studio.preferences.locale]);
 
   useEffect(() => {
     let active = true;
@@ -137,7 +139,13 @@ export function useAudioStudio(explicitTabId?: number) {
           setActivePresetId(info.activePresetId);
           abBankRef.current = { A: structuredClone(info.dsp), B: structuredClone(info.dsp) };
           setAbSlot('A');
-          resetHistory(info.dsp, 'Текущее состояние вкладки');
+          resetHistory(
+            info.dsp,
+            createTranslator(studioRef.current.preferences.locale)(
+              'Current tab state',
+              'Текущее состояние вкладки',
+            ),
+          );
         } else {
           const stored = await loadStudioState();
           setTabInfo(null);
@@ -149,7 +157,10 @@ export function useAudioStudio(explicitTabId?: number) {
             B: structuredClone(stored.currentDsp),
           };
           setAbSlot('A');
-          resetHistory(stored.currentDsp, 'Сохранённые настройки');
+          resetHistory(
+            stored.currentDsp,
+            createTranslator(stored.preferences.locale)('Saved settings', 'Сохранённые настройки'),
+          );
         }
       } catch (err) {
         setError(errorMessage(err));
@@ -192,7 +203,13 @@ export function useAudioStudio(explicitTabId?: number) {
           setRecording(info.recording);
           setActivePresetId(info.activePresetId);
           abBankRef.current = { A: structuredClone(info.dsp), B: structuredClone(info.dsp) };
-          resetHistory(info.dsp, 'Текущее состояние вкладки');
+          resetHistory(
+            info.dsp,
+            createTranslator(studioRef.current.preferences.locale)(
+              'Current tab state',
+              'Текущее состояние вкладки',
+            ),
+          );
         } else {
           const stored = await loadStudioState();
           if (!active) return;
@@ -207,7 +224,10 @@ export function useAudioStudio(explicitTabId?: number) {
             A: structuredClone(stored.currentDsp),
             B: structuredClone(stored.currentDsp),
           };
-          resetHistory(stored.currentDsp, 'Сохранённые настройки');
+          resetHistory(
+            stored.currentDsp,
+            createTranslator(stored.preferences.locale)('Saved settings', 'Сохранённые настройки'),
+          );
         }
       } catch (err) {
         if (active) setError(errorMessage(err));
@@ -302,7 +322,8 @@ export function useAudioStudio(explicitTabId?: number) {
       setAbSlot(nextSlot);
       const loaded = structuredClone(abBankRef.current[nextSlot]);
       pushDspLive(loaded);
-      flashNotice(`Слот сравнения: ${nextSlot}`);
+      const t = createTranslator(studioRef.current.preferences.locale);
+      flashNotice(`${t('Compare slot', 'Слот сравнения')}: ${nextSlot}`);
     },
     [dsp, pushDspLive, flashNotice],
   );
@@ -311,11 +332,15 @@ export function useAudioStudio(explicitTabId?: number) {
     const src = abSlotRef.current;
     const dst: AbSlot = src === 'A' ? 'B' : 'A';
     abBankRef.current[dst] = structuredClone(dsp);
-    flashNotice(`Настройки ${src} скопированы в слот ${dst}`);
+    const t = createTranslator(studioRef.current.preferences.locale);
+    flashNotice(
+      t(`Copied ${src} settings to slot ${dst}`, `Настройки ${src} скопированы в слот ${dst}`),
+    );
   }, [dsp, flashNotice]);
 
   const saveCurrentNow = useCallback(async () => {
     const cur = studioRef.current;
+    const t = createTranslator(cur.preferences.locale);
     const nextCustom = cur.customPresets.map((p) =>
       p.id === activePresetId ? { ...p, dsp: structuredClone(dsp), updatedAt: Date.now() } : p,
     );
@@ -334,15 +359,21 @@ export function useAudioStudio(explicitTabId?: number) {
         activePresetId,
       }).catch(() => undefined);
     }
-    flashNotice('Настройки сохранены (автосохранение активно)');
+    flashNotice(
+      t('Settings saved (auto-save is active)', 'Настройки сохранены (автосохранение активно)'),
+    );
   }, [activePresetId, dsp, selectedTabId, flashNotice]);
 
   const attachTab = useCallback(
     async (explicitId?: number) => {
+      const t = createTranslator(studioRef.current.preferences.locale);
       const target = explicitId ?? selectedTabId;
       if (target === null) {
         setError(
-          'Откройте вкладку со звуком (YouTube, Spotify, SoundCloud, Twitch) и нажмите на иконку Pulse+.',
+          t(
+            'Open a tab playing audio (YouTube, Spotify, SoundCloud, Twitch) and click the Pulse+ icon.',
+            'Откройте вкладку со звуком (YouTube, Spotify, SoundCloud, Twitch) и нажмите на иконку Pulse+.',
+          ),
         );
         return;
       }
@@ -360,7 +391,7 @@ export function useAudioStudio(explicitTabId?: number) {
           setAbSlot('A');
         }
         await refreshAudibleTabs();
-        flashNotice('DSP-движок подключён к вкладке');
+        flashNotice(t('DSP engine connected to tab', 'DSP-движок подключён к вкладке'));
       } catch (err) {
         setError(errorMessage(err));
       } finally {
@@ -372,6 +403,7 @@ export function useAudioStudio(explicitTabId?: number) {
 
   const detachTab = useCallback(async () => {
     if (selectedTabId === null) return;
+    const t = createTranslator(studioRef.current.preferences.locale);
     setBusy(true);
     setError(null);
     try {
@@ -380,7 +412,7 @@ export function useAudioStudio(explicitTabId?: number) {
       setTabInfo(info);
       setRecording(false);
       await refreshAudibleTabs();
-      flashNotice('DSP отключён от вкладки');
+      flashNotice(t('DSP disconnected from tab', 'DSP отключён от вкладки'));
     } catch (err) {
       setError(errorMessage(err));
     } finally {
@@ -389,8 +421,11 @@ export function useAudioStudio(explicitTabId?: number) {
   }, [selectedTabId, refreshAudibleTabs, flashNotice]);
 
   const toggleRecording = useCallback(async () => {
+    const t = createTranslator(studioRef.current.preferences.locale);
     if (selectedTabId === null) {
-      setError('Выберите вкладку со звуком для записи.');
+      setError(
+        t('Select a tab playing audio to record.', 'Выберите вкладку со звуком для записи.'),
+      );
       return;
     }
     setError(null);
@@ -401,13 +436,15 @@ export function useAudioStudio(explicitTabId?: number) {
         setTabInfo(info);
         setRecording(true);
         await refreshAudibleTabs();
-        flashNotice('Запись звука вкладки запущена (REC)');
+        flashNotice(t('Tab audio recording started (REC)', 'Запись звука вкладки запущена (REC)'));
       } else {
         const result = await sendToBackground('tab:record-stop', { tabId: selectedTabId });
         setRecording(false);
         await refreshAudibleTabs();
         const secs = Math.max(1, Math.round(result.durationMs / 1000));
-        flashNotice(`Сохранено: ${result.filename} (${secs} с)`);
+        flashNotice(
+          t(`Saved: ${result.filename} (${secs}s)`, `Сохранено: ${result.filename} (${secs} с)`),
+        );
       }
     } catch (err) {
       setError(errorMessage(err));
@@ -434,8 +471,9 @@ export function useAudioStudio(explicitTabId?: number) {
     async (presetId: string) => {
       const preset = allPresets.find((p) => p.id === presetId);
       if (!preset) return;
+      const t = createTranslator(studioRef.current.preferences.locale);
       const cloned = structuredClone(preset.dsp);
-      pushHistory(cloned, `Пресет: ${preset.name}`);
+      pushHistory(cloned, `${t('Preset', 'Пресет')}: ${preset.name}`);
       pushDspLive(cloned, preset.id);
       if (selectedTabId !== null) {
         const info = await sendToBackground('tab:apply-preset', {
@@ -444,7 +482,7 @@ export function useAudioStudio(explicitTabId?: number) {
         }).catch(() => null);
         if (info) setTabInfo(info);
       }
-      flashNotice(`Применён пресет «${preset.name}»`);
+      flashNotice(t(`Applied preset "${preset.name}"`, `Применён пресет «${preset.name}»`));
     },
     [allPresets, pushHistory, pushDspLive, selectedTabId, flashNotice],
   );
@@ -453,6 +491,7 @@ export function useAudioStudio(explicitTabId?: number) {
     async (name: string) => {
       const trimmed = name.trim();
       if (!trimmed) return;
+      const t = createTranslator(studioRef.current.preferences.locale);
       const now = Date.now();
       const created: AudioPreset = {
         id: crypto.randomUUID(),
@@ -472,7 +511,7 @@ export function useAudioStudio(explicitTabId?: number) {
       await saveStudioState(nextState);
       setStudio(nextState);
       setActivePresetId(created.id);
-      flashNotice(`Пресет «${trimmed}» сохранён`);
+      flashNotice(t(`Preset "${trimmed}" saved`, `Пресет «${trimmed}» сохранён`));
     },
     [dsp, flashNotice],
   );
@@ -481,19 +520,21 @@ export function useAudioStudio(explicitTabId?: number) {
     async (presetId: string, newName: string) => {
       const trimmed = newName.trim();
       if (!trimmed) return;
+      const t = createTranslator(studioRef.current.preferences.locale);
       const nextCustom = studioRef.current.customPresets.map((p) =>
         p.id === presetId ? { ...p, name: trimmed, updatedAt: Date.now() } : p,
       );
       const nextState: StudioState = { ...studioRef.current, customPresets: nextCustom };
       await saveStudioState(nextState);
       setStudio(nextState);
-      flashNotice(`Переименовано в «${trimmed}»`);
+      flashNotice(t(`Renamed to "${trimmed}"`, `Переименовано в «${trimmed}»`));
     },
     [flashNotice],
   );
 
   const deletePreset = useCallback(
     async (presetId: string) => {
+      const t = createTranslator(studioRef.current.preferences.locale);
       const nextCustom = studioRef.current.customPresets.filter((p) => p.id !== presetId);
       const nextSites: Record<string, SiteProfile> = {};
       for (const [host, profile] of Object.entries(studioRef.current.siteProfiles)) {
@@ -510,13 +551,14 @@ export function useAudioStudio(explicitTabId?: number) {
       };
       await saveStudioState(nextState);
       setStudio(nextState);
-      flashNotice('Пресет удалён');
+      flashNotice(t('Preset deleted', 'Пресет удалён'));
     },
     [flashNotice],
   );
 
   const importPresetsFromJson = useCallback(
     async (rawJson: string) => {
+      const t = createTranslator(studioRef.current.preferences.locale);
       setError(null);
       const bundle = parsePresetImport(rawJson);
       const nextState: StudioState = {
@@ -530,12 +572,17 @@ export function useAudioStudio(explicitTabId?: number) {
         const cloned = structuredClone(first.dsp);
         pushHistory(
           cloned,
-          `Импорт (${bundle.format === 'ears' ? 'Ears' : 'Studio'}): ${first.name}`,
+          `${t('Import', 'Импорт')} (${bundle.format === 'ears' ? 'Ears' : 'Studio'}): ${first.name}`,
         );
         pushDspLive(cloned, first.id);
       }
-      const label = bundle.format === 'ears' ? 'формата Ears' : 'Pulse+';
-      flashNotice(`Импортировано пресетов (${label}): ${bundle.presets.length}`);
+      const label = bundle.format === 'ears' ? t('Ears format', 'формата Ears') : 'Pulse+';
+      flashNotice(
+        t(
+          `Imported ${bundle.presets.length} preset(s) (${label})`,
+          `Импортировано пресетов (${label}): ${bundle.presets.length}`,
+        ),
+      );
       return bundle;
     },
     [pushHistory, pushDspLive, flashNotice],
@@ -543,6 +590,7 @@ export function useAudioStudio(explicitTabId?: number) {
 
   const setSiteProfile = useCallback(
     async (host: string, presetId: string, enabled = true) => {
+      const t = createTranslator(studioRef.current.preferences.locale);
       const cleanHost = host
         .trim()
         .toLowerCase()
@@ -555,19 +603,20 @@ export function useAudioStudio(explicitTabId?: number) {
       const nextState: StudioState = { ...studioRef.current, siteProfiles: nextSites };
       await saveStudioState(nextState);
       setStudio(nextState);
-      flashNotice(`Профиль сохранён для ${cleanHost}`);
+      flashNotice(t(`Profile saved for ${cleanHost}`, `Профиль сохранён для ${cleanHost}`));
     },
     [flashNotice],
   );
 
   const removeSiteProfile = useCallback(
     async (host: string) => {
+      const t = createTranslator(studioRef.current.preferences.locale);
       const nextSites = { ...studioRef.current.siteProfiles };
       Reflect.deleteProperty(nextSites, host);
       const nextState: StudioState = { ...studioRef.current, siteProfiles: nextSites };
       await saveStudioState(nextState);
       setStudio(nextState);
-      flashNotice(`Профиль для ${host} удалён`);
+      flashNotice(t(`Profile removed for ${host}`, `Профиль для ${host} удалён`));
     },
     [flashNotice],
   );
@@ -607,10 +656,16 @@ export function useAudioStudio(explicitTabId?: number) {
   const importFullBackup = useCallback(
     async (rawJson: string) => {
       const next = await importFullSettingsBackup(rawJson);
+      const t = createTranslator(next.preferences.locale);
       setStudio(next);
-      pushHistory(next.currentDsp, 'Импорт полного бэкапа');
+      pushHistory(next.currentDsp, t('Full backup import', 'Импорт полного бэкапа'));
       pushDspLive(next.currentDsp, next.activePresetId);
-      flashNotice('Все настройки и пресеты успешно импортированы');
+      flashNotice(
+        t(
+          'All settings and presets imported successfully',
+          'Все настройки и пресеты успешно импортированы',
+        ),
+      );
     },
     [pushHistory, pushDspLive, flashNotice],
   );

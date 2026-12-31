@@ -6,11 +6,13 @@ import type {
   StereoMode,
   VoiceConfig,
 } from '@/dsp/types';
+import { createTranslator, type UiLocale } from '@/utils/i18n';
 import { SliderControl } from './SliderControl';
 import { Toggle } from './Toggle';
 import styles from './EnhancersPanel.module.css';
 
 interface Props {
+  locale: UiLocale;
   bass: BassConfig;
   voice: VoiceConfig;
   stereo: StereoConfig;
@@ -29,6 +31,7 @@ const STEREO_MODES: readonly { id: StereoMode; label: string }[] = [
 ];
 
 export function EnhancersPanel({
+  locale,
   bass,
   voice,
   stereo,
@@ -38,6 +41,8 @@ export function EnhancersPanel({
   onChangeStereo,
   onChangeLoudness,
 }: Props) {
+  const t = createTranslator(locale);
+
   return (
     <div className={styles.grid}>
       {/* Bass Processor */}
@@ -45,13 +50,23 @@ export function EnhancersPanel({
         <div className={styles.header}>
           <div>
             <h3 className={styles.title}>Bass Processor</h3>
-            <span className={styles.sub}>Многополосный бас + ламповая гармоника Warmth</span>
+            <span className={styles.sub}>
+              {t(
+                'Multiband low-end shaping + tube-style Warmth harmonics',
+                'Многополосный бас + ламповая гармоника Warmth',
+              )}
+            </span>
           </div>
           <Toggle
             checked={bass.enabled}
-            ariaLabel="Включить Bass Processor"
+            ariaLabel={t('Enable Bass Processor', 'Включить Bass Processor')}
             onChange={(enabled) =>
-              onChangeBass({ enabled }, enabled ? 'Bass Processor вкл.' : 'Bass Processor выкл.')
+              onChangeBass(
+                { enabled },
+                enabled
+                  ? t('Bass Processor on', 'Bass Processor вкл.')
+                  : t('Bass Processor off', 'Bass Processor выкл.'),
+              )
             }
           />
         </div>
@@ -109,13 +124,23 @@ export function EnhancersPanel({
         <div className={styles.header}>
           <div>
             <h3 className={styles.title}>Voice Enhancer</h3>
-            <span className={styles.sub}>Разборчивость речи, подавление шума и воздух</span>
+            <span className={styles.sub}>
+              {t(
+                'Speech intelligibility, noise reduction, and vocal air',
+                'Разборчивость речи, подавление шума и воздух',
+              )}
+            </span>
           </div>
           <Toggle
             checked={voice.enabled}
-            ariaLabel="Включить Voice Enhancer"
+            ariaLabel={t('Enable Voice Enhancer', 'Включить Voice Enhancer')}
             onChange={(enabled) =>
-              onChangeVoice({ enabled }, enabled ? 'Voice Enhancer вкл.' : 'Voice Enhancer выкл.')
+              onChangeVoice(
+                { enabled },
+                enabled
+                  ? t('Voice Enhancer on', 'Voice Enhancer вкл.')
+                  : t('Voice Enhancer off', 'Voice Enhancer выкл.'),
+              )
             }
           />
         </div>
@@ -188,18 +213,32 @@ export function EnhancersPanel({
         <div className={styles.header}>
           <div>
             <h3 className={styles.title}>Stereo Width (Mid / Side)</h3>
-            <span className={styles.sub}>Расширение сцены с сохранением моно-баса &lt; 140 Hz</span>
+            <span className={styles.sub}>
+              {t(
+                'Widens the stereo field while keeping sub-bass mono (< 140 Hz)',
+                'Расширение сцены с сохранением моно-баса < 140 Hz',
+              )}
+            </span>
           </div>
           <Toggle
             checked={stereo.enabled}
-            ariaLabel="Включить Stereo Width"
+            ariaLabel={t('Enable Stereo Width', 'Включить Stereo Width')}
             onChange={(enabled) =>
-              onChangeStereo({ enabled }, enabled ? 'Stereo Width вкл.' : 'Stereo Width выкл.')
+              onChangeStereo(
+                { enabled },
+                enabled
+                  ? t('Stereo Width on', 'Stereo Width вкл.')
+                  : t('Stereo Width off', 'Stereo Width выкл.'),
+              )
             }
           />
         </div>
 
-        <div className={styles.modeBar} role="group" aria-label="Режим стереобазы">
+        <div
+          className={styles.modeBar}
+          role="group"
+          aria-label={t('Stereo width mode', 'Режим стереобазы')}
+        >
           {STEREO_MODES.map((m) => (
             <button
               key={m.id}
@@ -239,15 +278,22 @@ export function EnhancersPanel({
         <div className={styles.header}>
           <div>
             <h3 className={styles.title}>Loudness Normalization</h3>
-            <span className={styles.sub}>Автовыравнивание громкости к целевому уровню LUFS</span>
+            <span className={styles.sub}>
+              {t(
+                'Automatic real-time leveling toward your target LUFS',
+                'Автовыравнивание громкости к целевому уровню LUFS',
+              )}
+            </span>
           </div>
           <Toggle
             checked={loudness.enabled}
-            ariaLabel="Включить Loudness Normalization"
+            ariaLabel={t('Enable Loudness Normalization', 'Включить Loudness Normalization')}
             onChange={(enabled) =>
               onChangeLoudness(
                 { enabled },
-                enabled ? 'Loudness Normalization вкл.' : 'Loudness Normalization выкл.',
+                enabled
+                  ? t('Loudness Normalization on', 'Loudness Normalization вкл.')
+                  : t('Loudness Normalization off', 'Loudness Normalization выкл.'),
               )
             }
           />

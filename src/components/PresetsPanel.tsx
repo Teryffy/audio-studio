@@ -8,9 +8,11 @@ import {
 import type { AudioPreset, SiteProfile } from '@/dsp/types';
 import type { HistoryEntry } from '@/hooks/useUndoRedo';
 import { FEATURED_SITES } from '@/services/siteMatcher';
+import { createTranslator, type UiLocale } from '@/utils/i18n';
 import styles from './PresetsPanel.module.css';
 
 interface Props {
+  locale: UiLocale;
   presets: readonly AudioPreset[];
   activePresetId: string;
   currentHost: string;
@@ -41,6 +43,7 @@ function downloadJson(filename: string, content: string): void {
 }
 
 export function PresetsPanel({
+  locale,
   presets,
   activePresetId,
   currentHost,
@@ -59,6 +62,7 @@ export function PresetsPanel({
   onImportFullBackup,
   onError,
 }: Props) {
+  const t = createTranslator(locale);
   const [newName, setNewName] = useState('');
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
@@ -78,7 +82,11 @@ export function PresetsPanel({
       try {
         await onImportPresets(await file.text());
       } catch (err) {
-        onError(err instanceof Error ? err.message : 'Ошибка импорта пресета');
+        onError(
+          err instanceof Error
+            ? err.message
+            : t('Failed to import preset', 'Ошибка импорта пресета'),
+        );
       }
     })();
   };
@@ -91,7 +99,11 @@ export function PresetsPanel({
       try {
         await onImportFullBackup(await file.text());
       } catch (err) {
-        onError(err instanceof Error ? err.message : 'Ошибка импорта бэкапа');
+        onError(
+          err instanceof Error
+            ? err.message
+            : t('Failed to import backup', 'Ошибка импорта бэкапа'),
+        );
       }
     })();
   };
@@ -101,9 +113,14 @@ export function PresetsPanel({
       {/* Presets + Ears Compatibility */}
       <section className={styles.card}>
         <div>
-          <h3 className={styles.title}>Пресеты и совместимость с Ears</h3>
+          <h3 className={styles.title}>
+            {t('Presets & Ears Compatibility', 'Пресеты и совместимость с Ears')}
+          </h3>
           <span className={styles.sub}>
-            Прямой импорт JSON из «Ears: Bass Boost, EQ Any Audio!» и обратный экспорт
+            {t(
+              'Direct JSON import from "Ears: Bass Boost, EQ Any Audio!" and reverse export',
+              'Прямой импорт JSON из «Ears: Bass Boost, EQ Any Audio!» и обратный экспорт',
+            )}
           </span>
         </div>
 
@@ -111,7 +128,7 @@ export function PresetsPanel({
           <input
             type="text"
             className={styles.input}
-            placeholder="Название нового пресета…"
+            placeholder={t('New preset name…', 'Название нового пресета…')}
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
           />
@@ -125,7 +142,7 @@ export function PresetsPanel({
             }}
           >
             <Plus size={14} />
-            Сохранить
+            {t('Save', 'Сохранить')}
           </button>
         </div>
 
@@ -143,7 +160,7 @@ export function PresetsPanel({
             onClick={() => presetFileRef.current?.click()}
           >
             <Upload size={14} />
-            Импорт (Studio / Ears JSON)
+            {t('Import (Studio / Ears)', 'Импорт (Studio / Ears JSON)')}
           </button>
           <button
             type="button"
@@ -154,19 +171,22 @@ export function PresetsPanel({
             }}
           >
             <Download size={14} />
-            Экспорт Pulse+
+            {t('Export Pulse+', 'Экспорт Pulse+')}
           </button>
           <button
             type="button"
             className={styles.btn}
-            title="Экспортировать активный или пользовательские пресеты в формат Ears ({ frequencies, gains, qs })"
+            title={t(
+              'Export active preset in Ears JSON format ({ frequencies, gains, qs })',
+              'Экспортировать активный пресет в формат Ears ({ frequencies, gains, qs })',
+            )}
             onClick={() => {
               const targets = activePreset ? [activePreset] : presets.slice(0, 1);
               downloadJson('ears-presets.json', exportPresetsAsEarsJson(targets));
             }}
           >
             <Download size={14} />
-            Экспорт в Ears
+            {t('Export Ears', 'Экспорт в Ears')}
           </button>
         </div>
 
@@ -210,7 +230,7 @@ export function PresetsPanel({
                         <span className={`${styles.tag} ${styles.tagEars}`}>Ears</span>
                       )}
                       {earsOk && preset.source !== 'ears' && (
-                        <span className={styles.tag}>Ears-совм.</span>
+                        <span className={styles.tag}>{t('Ears-compat', 'Ears-совм.')}</span>
                       )}
                       {preset.builtIn && <span className={styles.tag}>Pulse+</span>}
                     </button>
@@ -220,7 +240,7 @@ export function PresetsPanel({
                         <button
                           type="button"
                           className={styles.smallIconBtn}
-                          title="Переименовать"
+                          title={t('Rename', 'Переименовать')}
                           onClick={() => {
                             setEditingId(preset.id);
                             setEditingName(preset.name);
@@ -231,7 +251,7 @@ export function PresetsPanel({
                         <button
                           type="button"
                           className={styles.smallIconBtn}
-                          title="Удалить"
+                          title={t('Delete', 'Удалить')}
                           onClick={() => void onDelete(preset.id)}
                         >
                           <Trash2 size={13} />
@@ -250,9 +270,12 @@ export function PresetsPanel({
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
         <section className={styles.card}>
           <div>
-            <h3 className={styles.title}>Профили по сайтам</h3>
+            <h3 className={styles.title}>{t('Per-Site Profiles', 'Профили по сайтам')}</h3>
             <span className={styles.sub}>
-              Автоматический пресет для YouTube, Twitch, Spotify и др.
+              {t(
+                'Automatic preset for YouTube, Twitch, Spotify, and more',
+                'Автоматический пресет для YouTube, Twitch, Spotify и др.',
+              )}
             </span>
           </div>
 
@@ -295,7 +318,7 @@ export function PresetsPanel({
               onClick={() => void onSetSiteProfile(siteHost, sitePresetId)}
             >
               <Globe size={14} />
-              Привязать
+              {t('Bind', 'Привязать')}
             </button>
           </div>
 
@@ -306,11 +329,13 @@ export function PresetsPanel({
                 return (
                   <div key={profile.host} className={styles.item}>
                     <span style={{ fontSize: 12.5, fontWeight: 600 }}>{profile.host}</span>
-                    <span className={styles.tag}>{preset?.name ?? 'Пресет удалён'}</span>
+                    <span className={styles.tag}>
+                      {preset?.name ?? t('Preset deleted', 'Пресет удалён')}
+                    </span>
                     <button
                       type="button"
                       className={styles.smallIconBtn}
-                      title="Удалить профиль сайта"
+                      title={t('Remove site profile', 'Удалить профиль сайта')}
                       onClick={() => void onRemoveSiteProfile(profile.host)}
                     >
                       <Trash2 size={13} />
@@ -324,8 +349,15 @@ export function PresetsPanel({
 
         <section className={styles.card}>
           <div>
-            <h3 className={styles.title}>История изменений и бэкап</h3>
-            <span className={styles.sub}>Нажмите на любой шаг для перехода (Ctrl/Cmd+Z)</span>
+            <h3 className={styles.title}>
+              {t('Change History & Backup', 'История изменений и бэкап')}
+            </h3>
+            <span className={styles.sub}>
+              {t(
+                'Click any step to restore (Ctrl/Cmd+Z)',
+                'Нажмите на любой шаг для перехода (Ctrl/Cmd+Z)',
+              )}
+            </span>
           </div>
 
           <div className={styles.list} style={{ maxHeight: 130 }}>
@@ -375,7 +407,7 @@ export function PresetsPanel({
               }}
             >
               <Download size={14} />
-              Экспорт всех настроек
+              {t('Export all settings', 'Экспорт всех настроек')}
             </button>
             <button
               type="button"
@@ -383,7 +415,7 @@ export function PresetsPanel({
               onClick={() => backupFileRef.current?.click()}
             >
               <Upload size={14} />
-              Импорт бэкапа
+              {t('Import backup', 'Импорт бэкапа')}
             </button>
           </div>
         </section>

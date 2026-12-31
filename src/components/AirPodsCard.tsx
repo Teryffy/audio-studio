@@ -2,15 +2,20 @@ import { useState } from 'react';
 import { Check, ChevronDown, ChevronUp, Copy, Headphones, RefreshCw } from 'lucide-react';
 import { useAirPods } from '@/hooks/useAirPods';
 import type { AirPodsErrorCode, AirPodsMode, AirPodsStatusResponse } from '@/services/airpodsTypes';
+import { createTranslator, type UiLocale } from '@/utils/i18n';
 import styles from './AirPodsCard.module.css';
+
+interface Props {
+  locale: UiLocale;
+}
 
 const OPEN_STORAGE_KEY = 'pulse.airpodsCardOpen';
 
-const NOISE_MODES: readonly { id: AirPodsMode; label: string }[] = [
-  { id: 'off', label: 'Выкл.' },
-  { id: 'transparency', label: 'Прозрачность' },
-  { id: 'adaptive', label: 'Адаптивность' },
-  { id: 'anc', label: 'Шумоподавление' },
+const NOISE_MODES: readonly { id: AirPodsMode; en: string; ru: string }[] = [
+  { id: 'off', en: 'Off', ru: 'Выкл.' },
+  { id: 'transparency', en: 'Transparency', ru: 'Прозрачность' },
+  { id: 'adaptive', en: 'Adaptive', ru: 'Адаптивность' },
+  { id: 'anc', en: 'Noise Cancel', ru: 'Шумоподавление' },
 ];
 
 /** Setup & connection states are optional (calm neutral style, never alarming red). */
@@ -30,70 +35,121 @@ function readInitialOpen(): boolean {
   }
 }
 
-function modeLabel(mode: AirPodsMode | null, canReadStatus: boolean): string {
-  if (!canReadStatus) return 'Чтение недоступно';
-  if (mode === null) return 'Неизвестно';
-  return NOISE_MODES.find((m) => m.id === mode)?.label ?? 'Неизвестно';
+function getModeLabel(mode: AirPodsMode, locale: UiLocale): string {
+  const found = NOISE_MODES.find((m) => m.id === mode);
+  if (!found) return locale === 'ru' ? 'Неизвестно' : 'Unknown';
+  return locale === 'ru' ? found.ru : found.en;
+}
+
+function modeReadout(mode: AirPodsMode | null, canReadStatus: boolean, locale: UiLocale): string {
+  if (!canReadStatus) return locale === 'ru' ? 'Чтение недоступно' : 'Readback unavailable';
+  if (mode === null) return locale === 'ru' ? 'Неизвестно' : 'Unknown';
+  return getModeLabel(mode, locale);
 }
 
 function getHeaderBadge(
   status: AirPodsStatusResponse | null,
   loading: boolean,
+  locale: UiLocale,
 ): { text: string; tone: 'ok' | 'warn' | 'neutral' } {
-  if (loading && !status) return { text: 'Проверка…', tone: 'neutral' };
-  if (!status) return { text: 'Не настроено', tone: 'neutral' };
+  const t = createTranslator(locale);
+  if (loading && !status) return { text: t('Checking…', 'Проверка…'), tone: 'neutral' };
+  if (!status) return { text: t('Not set up', 'Не настроено'), tone: 'neutral' };
 
   switch (status.errorCode) {
     case 'NO_HOST':
-      return { text: 'Нет хоста', tone: 'neutral' };
+      return { text: t('No host', 'Нет хоста'), tone: 'neutral' };
     case 'NO_CLI':
-      return { text: 'Нет CLI', tone: 'neutral' };
+      return { text: t('No CLI', 'Нет CLI'), tone: 'neutral' };
     case 'NOT_CONNECTED':
-      return { text: 'Не подключены', tone: 'neutral' };
+      return { text: t('Disconnected', 'Не подключены'), tone: 'neutral' };
     case 'APP_NOT_RUNNING':
-      return { text: 'LibrePods выкл.', tone: 'neutral' };
+      return { text: t('LibrePods off', 'LibrePods выкл.'), tone: 'neutral' };
     case 'UNSUPPORTED_OS':
-      return { text: 'Недоступно', tone: 'neutral' };
+      return { text: t('Unavailable', 'Недоступно'), tone: 'neutral' };
     case 'AMBIGUOUS_DEVICE':
-      return { text: 'Несколько устр.', tone: 'warn' };
+      return { text: t('Multiple devices', 'Несколько устр.'), tone: 'warn' };
     default:
       break;
   }
 
   if (status.ok) {
     if (status.canReadStatus && status.mode) {
-      const activeLabel = NOISE_MODES.find((m) => m.id === status.mode)?.label;
-      if (activeLabel) return { text: activeLabel, tone: 'ok' };
+      return { text: getModeLabel(status.mode, locale), tone: 'ok' };
     }
     return status.canReadStatus
-      ? { text: 'Подключено', tone: 'ok' }
+      ? { text: t('Connected', 'Подключено'), tone: 'ok' }
       : { text: 'LibrePods', tone: 'ok' };
   }
 
-  return { text: 'Ошибка', tone: 'warn' };
+  return { text: t('Error', 'Ошибка'), tone: 'warn' };
 }
 
-function getDistinctErrorMessage(status: AirPodsStatusResponse): string {
+function getDistinctErrorMessage(status: AirPodsStatusResponse, locale: UiLocale): string {
+  const t = createTranslator(locale);
   switch (status.errorCode) {
     case 'NO_HOST':
-      return (
-        status.error ??
-        'Нет native-хоста (com.audiostudio.airpods). Если нужно управление AirPods, установите хост скриптом из native-host/scripts/.'
+      return t(
+        'Native host com.audiostudio.airpods is not installed (or extension ID mismatch). Run the setup script from native-host/scripts/ if you want hardware AirPods control.',
+        'Native-хост com.audiostudio.airpods не установлен (или не совпадает ID расширения). Если нужно управление AirPods, запустите скрипт из native-host/scripts/.',
       );
     case 'NO_CLI':
-      return status.error ?? 'Не найден CLI для AirPods (pods-control или librepods-ctl.exe).';
+      return status.platform === 'win32'
+        ? t(
+            'librepods-ctl.exe not found. Install LibrePods for Windows (github.com/raab-ing/librepods-windows).',
+            'CLI librepods-ctl.exe не найден. Установите LibrePods для Windows (github.com/raab-ing/librepods-windows).',
+          )
+        : t(
+            'pods-control CLI not found. Install via Homebrew: brew install raulgg/tap/pods-control',
+            'CLI pods-control не найден. Установите: brew install raulgg/tap/pods-control',
+          );
     case 'NOT_CONNECTED':
-      return status.error ?? 'AirPods не подключены. Подключите наушники и нажмите «Обновить».';
+      return t(
+        'AirPods are not connected. Pair/connect them over Bluetooth and click Refresh.',
+        'AirPods не подключены. Подключите наушники по Bluetooth и нажмите «Обновить».',
+      );
     case 'APP_NOT_RUNNING':
-      return status.error ?? 'Запустите приложение LibrePods на Windows.';
+      return t(
+        'Could not connect to LibrePods. Make sure the LibrePods desktop app is running in the Windows tray.',
+        'Не удалось подключиться к LibrePods. Убедитесь, что приложение LibrePods запущено в трее Windows.',
+      );
+    case 'AMBIGUOUS_DEVICE':
+      return t(
+        'Multiple AirPods/Beats devices are connected. Select your target pair as the macOS audio output.',
+        'Подключено несколько устройств AirPods/Beats. Выберите нужные AirPods выводом звука в macOS.',
+      );
+    case 'NO_OP':
+      return t(
+        'AirPods did not confirm the change. Make sure they are in-ear and selected as audio output.',
+        'Наушники не подтвердили изменение. Убедитесь, что AirPods надеты и выбраны как вывод звука.',
+      );
+    case 'UNSUPPORTED':
+      return t(
+        'This mode or feature is unsupported on this device (or "Off Listening Mode" is disabled in macOS settings).',
+        'Режим или функция не поддерживается (или отключено «Разрешить выкл.» в настройках macOS).',
+      );
+    case 'TIMEOUT':
+      return t(
+        'Timed out waiting for the AirPods CLI.',
+        'Превышено время ожидания ответа от CLI AirPods.',
+      );
+    case 'UNSUPPORTED_OS':
+      return t(
+        'Unsupported OS. macOS and Windows are supported.',
+        'Платформа не поддерживается. Поддерживаются macOS и Windows.',
+      );
     default:
-      return status.error ?? 'Не удалось выполнить команду AirPods.';
+      return (
+        status.error ??
+        t('Failed to execute AirPods command.', 'Не удалось выполнить команду AirPods.')
+      );
   }
 }
 
-export function AirPodsCard() {
+export function AirPodsCard({ locale }: Props) {
+  const t = createTranslator(locale);
   const { status, loading, busy, actionHint, refresh, setMode, setConversationAwareness } =
-    useAirPods();
+    useAirPods(locale);
   const [open, setOpen] = useState<boolean>(readInitialOpen);
   const [copiedId, setCopiedId] = useState(false);
 
@@ -112,7 +168,7 @@ export function AirPodsCard() {
     });
   };
 
-  const badge = getHeaderBadge(status, loading);
+  const badge = getHeaderBadge(status, loading, locale);
   const supportedSet = new Set<AirPodsMode>(status?.supportedModes ?? []);
   const fatalMissing =
     !status ||
@@ -141,7 +197,10 @@ export function AirPodsCard() {
   };
 
   return (
-    <section className={styles.card} aria-label="Управление AirPods Pro">
+    <section
+      className={styles.card}
+      aria-label={t('AirPods Pro Control', 'Управление AirPods Pro')}
+    >
       <div className={styles.headerRow}>
         <button
           type="button"
@@ -173,8 +232,8 @@ export function AirPodsCard() {
             type="button"
             className={styles.iconBtn}
             disabled={loading || busy}
-            title="Перечитать состояние AirPods"
-            aria-label="Перечитать состояние AirPods"
+            title={t('Refresh AirPods status', 'Перечитать состояние AirPods')}
+            aria-label={t('Refresh AirPods status', 'Перечитать состояние AirPods')}
             onClick={() => void refresh()}
           >
             <RefreshCw size={12} className={loading || busy ? styles.spin : ''} />
@@ -184,7 +243,6 @@ export function AirPodsCard() {
 
       {open && (
         <div className={styles.body}>
-          {/* Calm neutral card for optional setup/disconnect states; red only for runtime errors */}
           {status && !status.ok && (
             <div
               className={`${styles.statusMsg} ${
@@ -192,15 +250,21 @@ export function AirPodsCard() {
               }`}
               role="status"
             >
-              <span>{getDistinctErrorMessage(status)}</span>
+              <span>{getDistinctErrorMessage(status, locale)}</span>
               {status.errorCode === 'NO_HOST' && extensionId && (
                 <div className={styles.idRow}>
-                  <code className={styles.idCode} title="ID расширения для скрипта установки">
+                  <code
+                    className={styles.idCode}
+                    title={t(
+                      'Extension ID for the install script',
+                      'ID расширения для скрипта установки',
+                    )}
+                  >
                     ID: {extensionId}
                   </code>
                   <button type="button" className={styles.copyBtn} onClick={copyExtensionId}>
                     {copiedId ? <Check size={11} /> : <Copy size={11} />}
-                    {copiedId ? 'Скопировано' : 'Копировать'}
+                    {copiedId ? t('Copied', 'Скопировано') : t('Copy', 'Копировать')}
                   </button>
                 </div>
               )}
@@ -216,26 +280,33 @@ export function AirPodsCard() {
           {/* Noise Control Modes */}
           <div className={styles.block}>
             <div className={styles.labelRow}>
-              <span className={styles.label}>Управление шумом</span>
+              <span className={styles.label}>{t('Noise Control', 'Управление шумом')}</span>
               <span className={styles.stateValue}>
-                {fatalMissing ? 'Недоступно' : modeLabel(status?.mode ?? null, canReadStatus)}
+                {fatalMissing
+                  ? t('Unavailable', 'Недоступно')
+                  : modeReadout(status?.mode ?? null, canReadStatus, locale)}
               </span>
             </div>
-            <div className={styles.seg4} role="group" aria-label="Управление шумом AirPods">
+            <div
+              className={styles.seg4}
+              role="group"
+              aria-label={t('AirPods Noise Control', 'Управление шумом AirPods')}
+            >
               {NOISE_MODES.map((m) => {
                 const isSupported = supportedSet.has(m.id);
                 const isActive = canReadStatus && status?.mode === m.id;
+                const label = locale === 'ru' ? m.ru : m.en;
                 return (
                   <button
                     key={m.id}
                     type="button"
                     className={styles.segBtn}
-                    title={m.label}
+                    title={label}
                     disabled={!canControlModes || !isSupported}
                     aria-pressed={isActive}
                     onClick={() => void setMode(m.id)}
                   >
-                    {m.label}
+                    {label}
                   </button>
                 );
               })}
@@ -245,18 +316,24 @@ export function AirPodsCard() {
           {/* Conversation Awareness */}
           <div className={styles.block}>
             <div className={styles.labelRow}>
-              <span className={styles.label}>Распознавание разговора</span>
+              <span className={styles.label}>
+                {t('Conversation Awareness', 'Распознавание разговора')}
+              </span>
               <span className={styles.stateValue}>
                 {!status?.conversationAwarenessSupported
-                  ? 'Недоступно'
+                  ? t('Unavailable', 'Недоступно')
                   : status.conversationAwareness === true
-                    ? 'Вкл.'
+                    ? t('On', 'Вкл.')
                     : status.conversationAwareness === false
-                      ? 'Выкл.'
-                      : 'Неизвестно'}
+                      ? t('Off', 'Выкл.')
+                      : t('Unknown', 'Неизвестно')}
               </span>
             </div>
-            <div className={styles.seg2} role="group" aria-label="Распознавание разговора AirPods">
+            <div
+              className={styles.seg2}
+              role="group"
+              aria-label={t('AirPods Conversation Awareness', 'Распознавание разговора AirPods')}
+            >
               <button
                 type="button"
                 className={styles.segBtn}
@@ -264,7 +341,7 @@ export function AirPodsCard() {
                 aria-pressed={canReadStatus && status?.conversationAwareness === false}
                 onClick={() => void setConversationAwareness(false)}
               >
-                Выкл.
+                {t('Off', 'Выкл.')}
               </button>
               <button
                 type="button"
@@ -273,7 +350,7 @@ export function AirPodsCard() {
                 aria-pressed={canReadStatus && status?.conversationAwareness === true}
                 onClick={() => void setConversationAwareness(true)}
               >
-                Вкл.
+                {t('On', 'Вкл.')}
               </button>
             </div>
           </div>
@@ -281,8 +358,10 @@ export function AirPodsCard() {
           {/* Honest limitation note on Windows where librepods-ctl is write-only */}
           {isWindowsLimited && (
             <div className={`${styles.statusMsg} ${styles.statusNeutral}`}>
-              Windows (librepods-ctl): режимы шумоподавления отправляются в запущенный LibrePods.
-              Чтение текущего статуса и «Распознавание разговора» этим CLI не поддерживаются.
+              {t(
+                'Windows (librepods-ctl): noise control commands are sent to the running LibrePods app. Status readback and Conversation Awareness are not supported by this CLI.',
+                'Windows (librepods-ctl): режимы шумоподавления отправляются в запущенный LibrePods. Чтение текущего статуса и «Распознавание разговора» этим CLI не поддерживаются.',
+              )}
             </div>
           )}
         </div>

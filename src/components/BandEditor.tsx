@@ -1,5 +1,6 @@
 import { Plus, Power, Trash2 } from 'lucide-react';
 import type { EqBand, EqFilterType } from '@/dsp/types';
+import { createTranslator, type UiLocale } from '@/utils/i18n';
 import {
   formatDb,
   formatFreq,
@@ -15,6 +16,7 @@ import { SliderControl } from './SliderControl';
 import styles from './BandEditor.module.css';
 
 interface Props {
+  locale: UiLocale;
   bands: readonly EqBand[];
   selectedBandId: string | null;
   onSelect: (id: string) => void;
@@ -34,7 +36,16 @@ const FILTER_TYPES: readonly { value: EqFilterType; label: string }[] = [
   { value: 'notch', label: 'Notch' },
 ];
 
-export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, onDelete }: Props) {
+export function BandEditor({
+  locale,
+  bands,
+  selectedBandId,
+  onSelect,
+  onChange,
+  onAdd,
+  onDelete,
+}: Props) {
+  const t = createTranslator(locale);
   const selected = bands.find((b) => b.id === selectedBandId) ?? bands[0] ?? null;
   const gainDisabled =
     selected !== null &&
@@ -45,7 +56,11 @@ export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, o
 
   return (
     <div className={styles.panel}>
-      <div className={styles.tabs} role="tablist" aria-label="Полосы параметрического эквалайзера">
+      <div
+        className={styles.tabs}
+        role="tablist"
+        aria-label={t('Parametric equalizer bands', 'Полосы параметрического эквалайзера')}
+      >
         {bands.map((band, idx) => (
           <button
             key={band.id}
@@ -66,7 +81,7 @@ export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, o
           onClick={onAdd}
         >
           <Plus size={14} />
-          Полоса ({bands.length}/{MAX_EQ_BANDS})
+          {t('Band', 'Полоса')} ({bands.length}/{MAX_EQ_BANDS})
         </button>
       </div>
 
@@ -75,7 +90,7 @@ export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, o
           <select
             className={styles.select}
             value={selected.type}
-            aria-label="Тип фильтра полосы"
+            aria-label={t('Band filter type', 'Тип фильтра полосы')}
             onChange={(e) => onChange(selected.id, { type: e.target.value as EqFilterType })}
           >
             {FILTER_TYPES.map((ft) => (
@@ -86,7 +101,7 @@ export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, o
           </select>
 
           <SliderControl
-            label="Частота"
+            label={t('Frequency', 'Частота')}
             value={freqToNorm(selected.frequency)}
             min={0}
             max={1}
@@ -115,7 +130,7 @@ export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, o
           />
 
           <SliderControl
-            label="Q (Ширина)"
+            label={t('Q (Width)', 'Q (Ширина)')}
             value={selected.q}
             min={MIN_Q}
             max={MAX_Q}
@@ -129,7 +144,11 @@ export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, o
             <button
               type="button"
               className={`${styles.iconBtn} ${selected.enabled ? '' : styles.bandTabMuted}`}
-              title={selected.enabled ? 'Отключить полосу' : 'Включить полосу'}
+              title={
+                selected.enabled
+                  ? t('Disable band', 'Отключить полосу')
+                  : t('Enable band', 'Включить полосу')
+              }
               onClick={() => onChange(selected.id, { enabled: !selected.enabled })}
             >
               <Power size={14} />
@@ -137,7 +156,7 @@ export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, o
             <button
               type="button"
               className={`${styles.iconBtn} ${selected.solo ? styles.iconBtnActive : ''}`}
-              title="Solo — слушать только эту полосу"
+              title={t('Solo — listen only to this band', 'Solo — слушать только эту полосу')}
               onClick={() => onChange(selected.id, { solo: !selected.solo })}
             >
               S
@@ -145,7 +164,7 @@ export function BandEditor({ bands, selectedBandId, onSelect, onChange, onAdd, o
             <button
               type="button"
               className={`${styles.iconBtn} ${styles.iconBtnDanger}`}
-              title="Удалить полосу"
+              title={t('Delete band', 'Удалить полосу')}
               disabled={bands.length <= 1}
               onClick={() => onDelete(selected.id)}
             >

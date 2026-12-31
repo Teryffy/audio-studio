@@ -2,9 +2,12 @@ import type { SpatialConfig, SpatialMode } from '@/dsp/types';
 import { clamp } from '@/utils/math';
 
 export interface SpatialModePreset {
-  label: string;
-  shortLabel: string;
-  description: string;
+  labelEn: string;
+  labelRu: string;
+  shortEn: string;
+  shortRu: string;
+  descEn: string;
+  descRu: string;
   intensity: number;
   angleDeg: number;
   distanceM: number;
@@ -16,9 +19,12 @@ export interface SpatialModePreset {
 
 export const SPATIAL_MODE_PRESETS: Record<SpatialMode, SpatialModePreset> = {
   monitors: {
-    label: 'Студийные мониторы',
-    shortLabel: 'Мониторы',
-    description: 'Выносит сцену перед вами как пара ближних студийных колонок',
+    labelEn: 'Studio Monitors',
+    labelRu: 'Студийные мониторы',
+    shortEn: 'Monitors',
+    shortRu: 'Мониторы',
+    descEn: 'Projects the soundstage in front of you like nearfield studio monitors',
+    descRu: 'Выносит сцену перед вами как пара ближних студийных колонок',
     intensity: 70,
     angleDeg: 32,
     distanceM: 1.4,
@@ -28,9 +34,12 @@ export const SPATIAL_MODE_PRESETS: Record<SpatialMode, SpatialModePreset> = {
     elevationM: 0.05,
   },
   cinema: {
-    label: 'Кино 5.1',
-    shortLabel: 'Кино 5.1',
-    description: 'Широкая фронтальная сцена + тыловые HRTF-каналы окружения',
+    labelEn: 'Cinema 5.1',
+    labelRu: 'Кино 5.1',
+    shortEn: 'Cinema',
+    shortRu: 'Кино 5.1',
+    descEn: 'Wide front stage plus virtual rear HRTF surround channels',
+    descRu: 'Широкая фронтальная сцена + тыловые HRTF-каналы окружения',
     intensity: 80,
     angleDeg: 44,
     distanceM: 2.0,
@@ -40,9 +49,12 @@ export const SPATIAL_MODE_PRESETS: Record<SpatialMode, SpatialModePreset> = {
     elevationM: 0.14,
   },
   gaming: {
-    label: 'Игры 3D',
-    shortLabel: 'Игры 3D',
-    description: 'Чёткое HRTF-позиционирование и широкий объём вокруг головы',
+    labelEn: 'Gaming 3D',
+    labelRu: 'Игры 3D',
+    shortEn: 'Gaming',
+    shortRu: 'Игры 3D',
+    descEn: 'Crisp HRTF positional cues and wide 360° immersion',
+    descRu: 'Чёткое HRTF-позиционирование и широкий объём вокруг головы',
     intensity: 85,
     angleDeg: 58,
     distanceM: 1.2,
@@ -52,9 +64,12 @@ export const SPATIAL_MODE_PRESETS: Record<SpatialMode, SpatialModePreset> = {
     elevationM: 0.08,
   },
   binaural: {
-    label: 'Crossfeed',
-    shortLabel: 'Crossfeed',
-    description: 'Естественный Bauer-crossfeed (ITD + тень головы) против усталости в наушниках',
+    labelEn: 'Crossfeed',
+    labelRu: 'Crossfeed',
+    shortEn: 'Crossfeed',
+    shortRu: 'Crossfeed',
+    descEn: 'Natural Bauer crossfeed (ITD + head shadow) for fatigue-free headphone listening',
+    descRu: 'Естественный Bauer-crossfeed (ITD + тень головы) против усталости в наушниках',
     intensity: 68,
     angleDeg: 24,
     distanceM: 1.1,

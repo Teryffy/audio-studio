@@ -2,17 +2,18 @@ import type { ReverbSpace } from '@/dsp/types';
 import { clamp } from '@/utils/math';
 
 export interface ReverbSpaceDefaults {
-  label: string;
+  labelEn: string;
+  labelRu: string;
   decaySec: number;
   preDelayMs: number;
 }
 
 export const REVERB_SPACE_DEFAULTS: Record<ReverbSpace, ReverbSpaceDefaults> = {
-  room: { label: 'Комната', decaySec: 0.7, preDelayMs: 6 },
-  studio: { label: 'Студия', decaySec: 1.1, preDelayMs: 12 },
-  plate: { label: 'Plate', decaySec: 1.6, preDelayMs: 18 },
-  hall: { label: 'Зал', decaySec: 2.4, preDelayMs: 24 },
-  concert: { label: 'Концерт', decaySec: 3.4, preDelayMs: 32 },
+  room: { labelEn: 'Room', labelRu: 'Комната', decaySec: 0.7, preDelayMs: 6 },
+  studio: { labelEn: 'Studio', labelRu: 'Студия', decaySec: 1.1, preDelayMs: 12 },
+  plate: { labelEn: 'Plate', labelRu: 'Plate', decaySec: 1.6, preDelayMs: 18 },
+  hall: { labelEn: 'Hall', labelRu: 'Зал', decaySec: 2.4, preDelayMs: 24 },
+  concert: { labelEn: 'Concert', labelRu: 'Концерт', decaySec: 3.4, preDelayMs: 32 },
 };
 
 interface SpaceSpec {

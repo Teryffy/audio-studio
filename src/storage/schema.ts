@@ -1,5 +1,6 @@
 import type { AudioPreset, DspConfig, SiteProfile } from '@/dsp/types';
 import { createDefaultDspConfig } from '@/dsp/presets';
+import type { UiLocale } from '@/utils/i18n';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -12,6 +13,7 @@ export interface NightScheduleConfig {
 }
 
 export interface StudioPreferences {
+  locale: UiLocale;
   theme: ThemeMode;
   autoSave: boolean;
   showHudToasts: boolean;
@@ -29,6 +31,7 @@ export interface StudioState {
 }
 
 export const DEFAULT_PREFERENCES: StudioPreferences = {
+  locale: 'en',
   theme: 'system',
   autoSave: true,
   showHudToasts: true,

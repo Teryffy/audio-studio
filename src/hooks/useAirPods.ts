@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { AirPodsMode, AirPodsStatusResponse } from '@/services/airpodsTypes';
 import { errorMessage, sendToBackground } from '@/services/messages';
+import type { UiLocale } from '@/utils/i18n';
 
 const FALLBACK_ERROR_STATUS = (error: string): AirPodsStatusResponse => ({
   ok: false,
@@ -15,7 +16,7 @@ const FALLBACK_ERROR_STATUS = (error: string): AirPodsStatusResponse => ({
   platform: null,
 });
 
-export function useAirPods() {
+export function useAirPods(locale: UiLocale = 'en') {
   const [status, setStatus] = useState<AirPodsStatusResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -64,7 +65,9 @@ export function useAirPods() {
         const res = await sendToBackground('airpods:request', { action: 'setMode', mode });
         setStatus(res);
         if (res.ok && !res.canReadStatus) {
-          flashHint('Команда отправлена в LibrePods');
+          flashHint(
+            locale === 'ru' ? 'Команда отправлена в LibrePods' : 'Command sent to LibrePods',
+          );
         }
       } catch (err) {
         setStatus(FALLBACK_ERROR_STATUS(errorMessage(err)));
@@ -72,7 +75,7 @@ export function useAirPods() {
         setBusy(false);
       }
     },
-    [flashHint],
+    [flashHint, locale],
   );
 
   const setConversationAwareness = useCallback(async (enabled: boolean) => {

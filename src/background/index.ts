@@ -18,6 +18,7 @@ import {
   saveCurrentDsp,
   saveStudioState,
 } from '@/storage/storage';
+import { createTranslator } from '@/utils/i18n';
 import { sendAirPodsNativeRequest } from './airpodsNative';
 import { ensureOffscreenAudioHost } from './offscreen';
 
@@ -120,6 +121,7 @@ async function evaluateNightSchedule(): Promise<void> {
   const shouldBeNight = isInNightWindow(nowHour, sched.startHour, sched.endHour);
 
   if (shouldBeNight && !meta.active) {
+    const t = createTranslator(state.preferences.locale);
     const prevId =
       state.activePresetId !== 'factory-night' ? state.activePresetId : meta.previousPresetId;
     await chrome.storage.local.set({
@@ -133,8 +135,8 @@ async function evaluateNightSchedule(): Promise<void> {
           await applyPresetToTab(rec.tabId, nightPreset.id);
           await notifyTabHud(
             rec.tabId,
-            'Ночной режим (по расписанию)',
-            'Включён Night Mode + Brickwall Limiter',
+            t('Scheduled Night Mode', 'Ночной режим (по расписанию)'),
+            t('Night Mode + Brickwall Limiter enabled', 'Включён Night Mode + Brickwall Limiter'),
             true,
           );
         }
@@ -142,6 +144,7 @@ async function evaluateNightSchedule(): Promise<void> {
       await saveCurrentDsp(structuredClone(nightPreset.dsp), nightPreset.id);
     }
   } else if (!shouldBeNight && meta.active) {
+    const t = createTranslator(state.preferences.locale);
     await chrome.storage.local.set({ [NIGHT_META_KEY]: { ...meta, active: false } });
     const restore = findPresetById(state.customPresets, meta.previousPresetId);
     if (restore) {
@@ -151,8 +154,8 @@ async function evaluateNightSchedule(): Promise<void> {
           await applyPresetToTab(rec.tabId, restore.id);
           await notifyTabHud(
             rec.tabId,
-            'Дневной режим восстановлен',
-            `Возвращён пресет «${restore.name}»`,
+            t('Daytime Mode Restored', 'Дневной режим восстановлен'),
+            t(`Restored preset "${restore.name}"`, `Возвращён пресет «${restore.name}»`),
             true,
           );
         }
@@ -364,17 +367,26 @@ async function listAudibleTabs(): Promise<AudibleTabInfo[]> {
 }
 
 async function startTabRecording(tabId: number): Promise<boolean> {
+  const state = await loadStudioState();
+  const t = createTranslator(state.preferences.locale);
   const info = await buildTabInfo(tabId);
   if (!info.attached) {
     await attachTab(tabId);
   }
   await sendToOffscreen('offscreen:record-start', { tabId });
   await updateBadge(tabId, true, info.dsp.bypassed, true);
-  await notifyTabHud(tabId, 'Pulse+ Запись (REC)', 'Записывается обработанный звук вкладки', true);
+  await notifyTabHud(
+    tabId,
+    t('Pulse+ Recording (REC)', 'Pulse+ Запись (REC)'),
+    t('Recording processed tab audio', 'Записывается обработанный звук вкладки'),
+    true,
+  );
   return true;
 }
 
 async function stopTabRecording(tabId: number): Promise<RecordingResult> {
+  const state = await loadStudioState();
+  const t = createTranslator(state.preferences.locale);
   const res = await sendToOffscreen('offscreen:record-stop', { tabId });
   const sessions = await readSessionMap();
   const rec = sessions[String(tabId)];
@@ -388,8 +400,8 @@ async function stopTabRecording(tabId: number): Promise<RecordingResult> {
   });
   await notifyTabHud(
     tabId,
-    'Запись сохранена',
-    `${res.filename} (${Math.round(res.durationMs / 1000)} с)`,
+    t('Recording Saved', 'Запись сохранена'),
+    `${res.filename} (${Math.round(res.durationMs / 1000)}${t('s', ' с')})`,
     true,
   );
   return { filename: res.filename, durationMs: res.durationMs, bytes: res.bytes };
@@ -398,25 +410,36 @@ async function stopTabRecording(tabId: number): Promise<RecordingResult> {
 async function applyPresetToTab(tabId: number, presetId: string): Promise<AttachedTabInfo> {
   const state = await loadStudioState();
   const preset = findPresetById(state.customPresets, presetId);
-  if (!preset) throw new Error('Пресет не найден.');
+  if (!preset) throw new Error('Preset not found.');
   const dsp = structuredClone(preset.dsp);
   await updateTabDsp(tabId, dsp, preset.id);
   return buildTabInfo(tabId);
 }
 
 async function toggleBypassOnTab(tabId: number): Promise<AttachedTabInfo> {
+  const state = await loadStudioState();
+  const t = createTranslator(state.preferences.locale);
   const info = await buildTabInfo(tabId);
   if (!info.attached) {
     const attached = await attachTab(tabId);
-    await notifyTabHud(tabId, 'Pulse+ включён', 'DSP активен на этой вкладке', true);
+    await notifyTabHud(
+      tabId,
+      t('Pulse+ Enabled', 'Pulse+ включён'),
+      t('DSP is active on this tab', 'DSP активен на этой вкладке'),
+      true,
+    );
     return attached;
   }
   const nextDsp: DspConfig = { ...info.dsp, bypassed: !info.dsp.bypassed };
   await updateTabDsp(tabId, nextDsp);
   await notifyTabHud(
     tabId,
-    nextDsp.bypassed ? 'DSP: Bypass (выкл)' : 'DSP: Активен',
-    nextDsp.bypassed ? 'Чистый звук без обработки' : 'Студийная обработка включена',
+    nextDsp.bypassed
+      ? t('DSP: Bypass (Off)', 'DSP: Bypass (выкл)')
+      : t('DSP: Active', 'DSP: Активен'),
+    nextDsp.bypassed
+      ? t('Clean audio without processing', 'Чистый звук без обработки')
+      : t('Studio processing enabled', 'Студийная обработка включена'),
     !nextDsp.bypassed,
   );
   return buildTabInfo(tabId);
@@ -518,11 +541,14 @@ chrome.commands.onCommand.addListener((command, tab) => {
         const delta = command === 'next-preset' ? 1 : -1;
         const nextIdx = (currentIdx + delta + all.length) % all.length;
         const nextPreset = all[nextIdx]!;
+        const t = createTranslator(state.preferences.locale);
         await applyPresetToTab(tabId, nextPreset.id);
         await notifyTabHud(
           tabId,
-          `Пресет: ${nextPreset.name}`,
-          info.attached ? 'Применено в реальном времени' : 'Откройте Pulse+ для активации вкладки',
+          `${t('Preset', 'Пресет')}: ${nextPreset.name}`,
+          info.attached
+            ? t('Applied in real time', 'Применено в реальном времени')
+            : t('Open Pulse+ to activate this tab', 'Откройте Pulse+ для активации вкладки'),
           info.attached && !nextPreset.dsp.bypassed,
         );
       }
@@ -551,7 +577,13 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo, tab) => {
         await sendToOffscreen('offscreen:update-dsp', { tabId, dsp: rec.dsp }).catch(
           () => undefined,
         );
-        await notifyTabHud(tabId, `Профиль сайта: ${host}`, `Пресет «${preset.name}»`, true);
+        const t = createTranslator(state.preferences.locale);
+        await notifyTabHud(
+          tabId,
+          `${t('Site profile', 'Профиль сайта')}: ${host}`,
+          t(`Preset "${preset.name}"`, `Пресет «${preset.name}»`),
+          true,
+        );
       }
     }
     await writeSessionMap(sessions);

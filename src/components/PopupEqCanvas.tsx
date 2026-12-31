@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type RefObject } from 'react';
 import { computeCombinedEqCurve } from '@/dsp/biquadMath';
 import type { EqBand, MeterSnapshot } from '@/dsp/types';
+import type { UiLocale } from '@/utils/i18n';
 import {
   clamp,
   formatDb,
@@ -13,6 +14,7 @@ import {
 import styles from './PopupEqCanvas.module.css';
 
 interface PopupEqCanvasProps {
+  locale: UiLocale;
   bands: readonly EqBand[];
   eqEnabled: boolean;
   active: boolean;
@@ -57,6 +59,7 @@ function pickEditableBandIds(bands: readonly EqBand[]): Set<string> {
 }
 
 export function PopupEqCanvas({
+  locale,
   bands,
   eqEnabled,
   active,
@@ -382,8 +385,12 @@ export function PopupEqCanvas({
       />
       <span className={styles.badgeLeft}>
         {bands.length > editableBands.length
-          ? `EQ · ${editableBands.length} из ${bands.length} полос`
-          : `EQ · ${bands.length} полос`}
+          ? locale === 'ru'
+            ? `EQ · ${editableBands.length} из ${bands.length} полос`
+            : `EQ · ${editableBands.length} of ${bands.length} bands`
+          : locale === 'ru'
+            ? `EQ · ${bands.length} полос`
+            : `EQ · ${bands.length} bands`}
       </span>
       {activeBand && (
         <span className={styles.badgeRight}>

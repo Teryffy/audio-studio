@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Pulse+",
   "short_name": "Pulse+",
-  "version": "2.2.0",
-  "description": "Pulse+ — профессиональная DSP-студия для браузера: 32-полосный Parametric EQ, AutoEQ, компрессор, Brickwall Limiter, расширенный Reverb с Low-Cut, Pitch/Tempo, микшер вкладок, REC и нативное управление AirPods Pro 3.",
+  "version": "2.3.0",
+  "description": "Pulse+ — real-time browser DSP studio: 32-band Parametric EQ, Headphone AutoEQ, Compressor, Brickwall Limiter, Virtual 3D HRTF Spatial Audio, Reverb, Pitch/Tempo, Tab Mixer, REC, and native AirPods Pro 3 control.",
   "minimum_chrome_version": "123",
   "icons": {
     "16": "icons/icon-16.png",
@@ -51,19 +51,19 @@
       "suggested_key": {
         "default": "Alt+Shift+E"
       },
-      "description": "Включить или выключить DSP на текущей вкладке"
+      "description": "Toggle Pulse+ DSP on the active tab"
     },
     "next-preset": {
       "suggested_key": {
         "default": "Alt+Shift+Period"
       },
-      "description": "Переключить на следующий пресет Pulse+"
+      "description": "Switch to the next Pulse+ preset"
     },
     "prev-preset": {
       "suggested_key": {
         "default": "Alt+Shift+Comma"
       },
-      "description": "Переключить на предыдущий пресет Pulse+"
+      "description": "Switch to the previous Pulse+ preset"
     }
   }
 }

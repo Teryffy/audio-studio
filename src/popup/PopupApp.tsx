@@ -29,6 +29,7 @@ import { COMPRESSOR_PRESETS, STEREO_MODE_WIDTH } from '@/dsp/presets';
 import type { CompressorPresetId, EqBand, ReverbSpace, SpatialMode, StereoMode } from '@/dsp/types';
 import { useAudioStudio } from '@/hooks/useAudioStudio';
 import { siteDisplayName } from '@/services/siteMatcher';
+import { createTranslator, type UiLocale } from '@/utils/i18n';
 import { formatDb } from '@/utils/math';
 import styles from './PopupApp.module.css';
 
@@ -72,8 +73,8 @@ function downloadJson(filename: string, content: string): void {
   URL.revokeObjectURL(url);
 }
 
-function formatBalance(val: number): string {
-  if (Math.abs(val) < 0.02) return 'Центр';
+function formatBalance(val: number, locale: UiLocale): string {
+  if (Math.abs(val) < 0.02) return locale === 'ru' ? 'Центр' : 'Center';
   return val < 0 ? `L ${Math.round(Math.abs(val) * 100)}%` : `R ${Math.round(val * 100)}%`;
 }
 
@@ -82,6 +83,9 @@ export function PopupApp() {
   const [mixerOpen, setMixerOpen] = useState(false);
   const [fxOpen, setFxOpen] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
+
+  const locale: UiLocale = studio.studio.preferences.locale;
+  const t = createTranslator(locale);
 
   const attached = Boolean(studio.tabInfo?.attached);
   const host = studio.tabInfo?.host ?? '';
@@ -92,7 +96,7 @@ export function PopupApp() {
         ...d,
         bands: d.bands.map((b) => (b.id === id ? { ...b, ...patch } : b)),
       }),
-      'EQ в панели',
+      t('Popup EQ', 'EQ в панели'),
       coalesceKey,
     );
   };
@@ -126,7 +130,11 @@ export function PopupApp() {
           await studio.importPresetsFromJson(raw);
         }
       } catch (err) {
-        studio.setError(err instanceof Error ? err.message : 'Не удалось прочитать файл настроек');
+        studio.setError(
+          err instanceof Error
+            ? err.message
+            : t('Failed to read settings file', 'Не удалось прочитать файл настроек'),
+        );
       }
     })();
   };
@@ -151,14 +159,14 @@ export function PopupApp() {
           <div>
             <div className={styles.brandRow}>
               <span className={styles.brandTitle}>Pulse+</span>
-              <span className={styles.ver}>v2.2.0</span>
+              <span className={styles.ver}>v2.3.0</span>
             </div>
             <div className={styles.siteLabel}>
               {!studio.initialized
-                ? 'Загрузка…'
+                ? t('Loading…', 'Загрузка…')
                 : host
                   ? siteDisplayName(host)
-                  : (studio.tabInfo?.title ?? 'Нет активной вкладки')}
+                  : (studio.tabInfo?.title ?? t('No active tab', 'Нет активной вкладки'))}
             </div>
           </div>
         </div>
@@ -169,7 +177,9 @@ export function PopupApp() {
               type="button"
               className={`${styles.btn} ${studio.recording ? styles.btnRecLive : ''}`}
               title={
-                studio.recording ? 'Остановить запись и скачать .webm' : 'Записать звук вкладки'
+                studio.recording
+                  ? t('Stop recording and save .webm', 'Остановить запись и скачать .webm')
+                  : t('Record tab audio', 'Записать звук вкладки')
               }
               onClick={() => void studio.toggleRecording()}
             >
@@ -178,16 +188,16 @@ export function PopupApp() {
               ) : (
                 <Circle size={11} fill="currentColor" />
               )}
-              {studio.recording ? 'Стоп' : 'REC'}
+              {studio.recording ? t('Stop', 'Стоп') : 'REC'}
             </button>
             <button
               type="button"
               className={`${styles.btn} ${studio.dsp.bypassed ? '' : styles.btnActive}`}
-              title="Вкл/Выкл DSP (Bypass)"
+              title={t('Toggle DSP (Bypass)', 'Вкл/Выкл DSP (Bypass)')}
               onClick={() =>
                 studio.updateDsp(
                   (d) => ({ ...d, bypassed: !d.bypassed }),
-                  studio.dsp.bypassed ? 'DSP включён' : 'DSP Bypass',
+                  studio.dsp.bypassed ? t('DSP enabled', 'DSP включён') : 'DSP Bypass',
                 )
               }
             >
@@ -198,10 +208,10 @@ export function PopupApp() {
               type="button"
               className={`${styles.btn} ${styles.btnDanger}`}
               disabled={studio.busy}
-              title="Отключить захват звука"
+              title={t('Stop audio capture', 'Отключить захват звука')}
               onClick={() => void studio.detachTab()}
             >
-              Стоп
+              {t('Stop', 'Стоп')}
             </button>
           </div>
         ) : (
@@ -212,7 +222,7 @@ export function PopupApp() {
             onClick={() => void studio.attachTab()}
           >
             <Radio size={13} />
-            {studio.initialized ? 'Подключить' : 'Загрузка…'}
+            {studio.initialized ? t('Connect', 'Подключить') : t('Loading…', 'Загрузка…')}
           </button>
         )}
       </header>
@@ -223,6 +233,7 @@ export function PopupApp() {
       {/* Interactive Mini-EQ + Quick Presets + A/B Compare */}
       <div className={styles.card}>
         <PopupEqCanvas
+          locale={locale}
           bands={studio.dsp.bands}
           eqEnabled={studio.dsp.eqEnabled && !studio.dsp.bypassed}
           active={attached && !studio.dsp.bypassed}
@@ -230,7 +241,11 @@ export function PopupApp() {
           onChangeBand={updateBand}
         />
 
-        <div className={styles.quickPills} role="group" aria-label="Быстрые пресеты">
+        <div
+          className={styles.quickPills}
+          role="group"
+          aria-label={t('Quick presets', 'Быстрые пресеты')}
+        >
           {QUICK_PRESETS.map((p) => (
             <button
               key={p.id}
@@ -248,7 +263,7 @@ export function PopupApp() {
           <select
             className={styles.select}
             value={studio.activePresetId}
-            aria-label="Все пресеты"
+            aria-label={t('All presets', 'Все пресеты')}
             onChange={(e) => void studio.selectPreset(e.target.value)}
           >
             {studio.allPresets.map((p) => (
@@ -261,7 +276,11 @@ export function PopupApp() {
 
           {/* A / B Compare */}
           <div className={styles.abRow}>
-            <div className={styles.abGroup} role="group" aria-label="Сравнение A/B">
+            <div
+              className={styles.abGroup}
+              role="group"
+              aria-label={t('A/B compare', 'Сравнение A/B')}
+            >
               <button
                 type="button"
                 className={styles.abBtn}
@@ -282,7 +301,10 @@ export function PopupApp() {
             <button
               type="button"
               className={styles.tinyIconBtn}
-              title={`Скопировать ${studio.abSlot} → ${studio.abSlot === 'A' ? 'B' : 'A'}`}
+              title={t(
+                `Copy ${studio.abSlot} → ${studio.abSlot === 'A' ? 'B' : 'A'}`,
+                `Скопировать ${studio.abSlot} → ${studio.abSlot === 'A' ? 'B' : 'A'}`,
+              )}
               onClick={studio.copyAbSlot}
               style={{ width: 'auto', padding: '0 6px', fontSize: 10, fontWeight: 700 }}
             >
@@ -294,7 +316,7 @@ export function PopupApp() {
             <button
               type="button"
               className={styles.btn}
-              title={`Привязать пресет к ${host}`}
+              title={t(`Bind preset to ${host}`, `Привязать пресет к ${host}`)}
               onClick={() => void studio.setSiteProfile(host, studio.activePresetId)}
             >
               <Globe size={13} />
@@ -306,18 +328,18 @@ export function PopupApp() {
         <div className={styles.row}>
           <Toggle
             checked={studio.dsp.autoeq.enabled}
-            ariaLabel="Включить AutoEQ наушников"
+            ariaLabel={t('Enable Headphone AutoEQ', 'Включить AutoEQ наушников')}
             onChange={(enabled) =>
               studio.updateDsp(
                 (d) => ({ ...d, autoeq: { ...d.autoeq, enabled } }),
-                enabled ? 'AutoEQ вкл.' : 'AutoEQ выкл.',
+                enabled ? t('AutoEQ on', 'AutoEQ вкл.') : t('AutoEQ off', 'AutoEQ выкл.'),
               )
             }
           />
           <select
             className={styles.select}
             value={studio.dsp.autoeq.modelId}
-            aria-label="Профиль наушников AutoEQ"
+            aria-label={t('AutoEQ headphone profile', 'Профиль наушников AutoEQ')}
             onChange={(e) => {
               const p = findAutoEqProfile(e.target.value);
               studio.updateDsp(
@@ -349,7 +371,7 @@ export function PopupApp() {
           >
             <span className={styles.sectionTitle}>
               <Layers size={14} />
-              Микшер вкладок
+              {t('Tab Mixer', 'Микшер вкладок')}
               <span className={`${styles.badgePill} ${styles.badgePillLive}`}>
                 {studio.audibleTabs.length}
               </span>
@@ -359,31 +381,38 @@ export function PopupApp() {
 
           {mixerOpen && (
             <div className={styles.mixerList}>
-              {studio.audibleTabs.map((t) => (
+              {studio.audibleTabs.map((tab) => (
                 <div
-                  key={t.tabId}
-                  className={`${styles.mixerItem} ${t.tabId === studio.selectedTabId ? styles.mixerItemActive : ''}`}
+                  key={tab.tabId}
+                  className={`${styles.mixerItem} ${tab.tabId === studio.selectedTabId ? styles.mixerItemActive : ''}`}
                 >
                   <div className={styles.mixerTop}>
                     <button
                       type="button"
                       className={styles.mixerName}
-                      title="Переключить управление на эту вкладку"
-                      onClick={() => studio.setSelectedTabId(t.tabId)}
+                      title={t(
+                        'Switch controls to this tab',
+                        'Переключить управление на эту вкладку',
+                      )}
+                      onClick={() => studio.setSelectedTabId(tab.tabId)}
                     >
-                      {siteDisplayName(t.host)} · {t.title}
+                      {siteDisplayName(tab.host)} · {tab.title}
                     </button>
                     <button
                       type="button"
                       className={styles.tinyIconBtn}
-                      title={t.muted ? 'Включить звук' : 'Заглушить вкладку'}
-                      onClick={() => void studio.setTabMute(t.tabId, !t.muted)}
+                      title={
+                        tab.muted
+                          ? t('Unmute tab', 'Включить звук')
+                          : t('Mute tab', 'Заглушить вкладку')
+                      }
+                      onClick={() => void studio.setTabMute(tab.tabId, !tab.muted)}
                     >
-                      {t.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+                      {tab.muted ? <VolumeX size={13} /> : <Volume2 size={13} />}
                     </button>
                   </div>
                   <div className={styles.mixerControls}>
-                    {t.attached ? (
+                    {tab.attached ? (
                       <>
                         <input
                           type="range"
@@ -391,20 +420,23 @@ export function PopupApp() {
                           min={0}
                           max={300}
                           step={5}
-                          value={t.volumePct}
-                          aria-label={`Громкость ${t.title}`}
-                          onChange={(e) => studio.setTabVolume(t.tabId, Number(e.target.value))}
+                          value={tab.volumePct}
+                          aria-label={`${t('Volume', 'Громкость')} ${tab.title}`}
+                          onChange={(e) => studio.setTabVolume(tab.tabId, Number(e.target.value))}
                         />
-                        <span className={styles.mixerPct}>{t.volumePct}%</span>
+                        <span className={styles.mixerPct}>{tab.volumePct}%</span>
                       </>
                     ) : (
                       <button
                         type="button"
                         className={styles.pill}
                         style={{ width: '100%' }}
-                        onClick={() => void studio.attachTab(t.tabId)}
+                        onClick={() => void studio.attachTab(tab.tabId)}
                       >
-                        Подключить DSP для регулировки громкости (0–300%)
+                        {t(
+                          'Connect DSP for volume gain (0–300%)',
+                          'Подключить DSP для регулировки громкости (0–300%)',
+                        )}
                       </button>
                     )}
                   </div>
@@ -481,17 +513,23 @@ export function PopupApp() {
             <span>Compressor</span>
             <Toggle
               checked={studio.dsp.compressor.enabled}
-              ariaLabel="Переключить компрессор"
+              ariaLabel={t('Toggle compressor', 'Переключить компрессор')}
               onChange={(enabled) =>
                 studio.updateDsp(
                   (d) => ({ ...d, compressor: { ...d.compressor, enabled } }),
-                  enabled ? 'Compressor вкл.' : 'Compressor выкл.',
+                  enabled
+                    ? t('Compressor on', 'Compressor вкл.')
+                    : t('Compressor off', 'Compressor выкл.'),
                 )
               }
             />
           </div>
           {studio.dsp.compressor.enabled && (
-            <div className={styles.quickPills} role="group" aria-label="Пресеты компрессора">
+            <div
+              className={styles.quickPills}
+              role="group"
+              aria-label={t('Compressor presets', 'Пресеты компрессора')}
+            >
               {POPUP_COMP_PRESETS.map((id) => (
                 <button
                   key={id}
@@ -513,17 +551,21 @@ export function PopupApp() {
             <span>Stereo Width</span>
             <Toggle
               checked={studio.dsp.stereo.enabled}
-              ariaLabel="Переключить стереобазу"
+              ariaLabel={t('Toggle stereo width', 'Переключить стереобазу')}
               onChange={(enabled) =>
                 studio.updateDsp(
                   (d) => ({ ...d, stereo: { ...d.stereo, enabled } }),
-                  enabled ? 'Stereo вкл.' : 'Stereo выкл.',
+                  enabled ? t('Stereo on', 'Stereo вкл.') : t('Stereo off', 'Stereo выкл.'),
                 )
               }
             />
           </div>
           {studio.dsp.stereo.enabled && (
-            <div className={styles.seg4} role="group" aria-label="Режим стереобазы">
+            <div
+              className={styles.seg4}
+              role="group"
+              aria-label={t('Stereo width mode', 'Режим стереобазы')}
+            >
               {STEREO_MODES.map((m) => (
                 <button
                   key={m.id}
@@ -551,7 +593,7 @@ export function PopupApp() {
           <span>Brickwall Limiter ({studio.dsp.limiter.ceiling.toFixed(1)} dBFS)</span>
           <Toggle
             checked={studio.dsp.limiter.enabled}
-            ariaLabel="Переключить лимитер"
+            ariaLabel={t('Toggle limiter', 'Переключить лимитер')}
             onChange={(enabled) =>
               studio.updateDsp((d) => ({ ...d, limiter: { ...d.limiter, enabled } }), 'Limiter')
             }
@@ -569,9 +611,9 @@ export function PopupApp() {
         >
           <span className={styles.sectionTitle}>
             <Sparkles size={14} />
-            3D-звук · Реверб · Pitch · Delay
+            {t('3D Audio · Reverb · Pitch · Delay', '3D-звук · Реверб · Pitch · Delay')}
             <span className={`${styles.badgePill} ${fxActive ? styles.badgePillLive : ''}`}>
-              {fxActive ? 'Активно' : 'Настроить'}
+              {fxActive ? t('Active', 'Активно') : t('Adjust', 'Настроить')}
             </span>
           </span>
           {fxOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
@@ -581,14 +623,16 @@ export function PopupApp() {
           <>
             <div className={styles.toggleBlock}>
               <div className={styles.toggleRow}>
-                <span>Виртуальный 3D-звук (HRTF)</span>
+                <span>{t('Virtual 3D Audio (HRTF)', 'Виртуальный 3D-звук (HRTF)')}</span>
                 <Toggle
                   checked={studio.dsp.spatial.enabled}
-                  ariaLabel="Включить виртуальный 3D-звук"
+                  ariaLabel={t('Enable Virtual 3D Audio', 'Включить виртуальный 3D-звук')}
                   onChange={(enabled) =>
                     studio.updateDsp(
                       (d) => ({ ...d, spatial: { ...d.spatial, enabled } }),
-                      enabled ? 'Виртуальный 3D вкл.' : 'Виртуальный 3D выкл.',
+                      enabled
+                        ? t('Virtual 3D on', 'Виртуальный 3D вкл.')
+                        : t('Virtual 3D off', 'Виртуальный 3D выкл.'),
                     )
                   }
                 />
@@ -603,7 +647,7 @@ export function PopupApp() {
                           key={id}
                           type="button"
                           className={styles.segBtn}
-                          title={spec.description}
+                          title={locale === 'ru' ? spec.descRu : spec.descEn}
                           aria-pressed={studio.dsp.spatial.mode === id}
                           onClick={() =>
                             studio.updateDsp(
@@ -618,17 +662,17 @@ export function PopupApp() {
                                   crossfeed: spec.crossfeed,
                                 },
                               }),
-                              `3D: ${spec.label}`,
+                              `3D: ${locale === 'ru' ? spec.labelRu : spec.labelEn}`,
                             )
                           }
                         >
-                          {spec.shortLabel}
+                          {locale === 'ru' ? spec.shortRu : spec.shortEn}
                         </button>
                       );
                     })}
                   </div>
                   <SliderControl
-                    label="Глубина 3D (Wet)"
+                    label={t('3D Depth (Wet)', 'Глубина 3D (Wet)')}
                     value={studio.dsp.spatial.intensity}
                     min={0}
                     max={100}
@@ -644,7 +688,7 @@ export function PopupApp() {
                     }
                   />
                   <SliderControl
-                    label="Crossfeed (Тень головы)"
+                    label={t('Crossfeed (Head Shadow)', 'Crossfeed (Тень головы)')}
                     value={studio.dsp.spatial.crossfeed}
                     min={0}
                     max={100}
@@ -665,10 +709,10 @@ export function PopupApp() {
 
             <div className={styles.toggleBlock}>
               <div className={styles.toggleRow}>
-                <span>3D-пространство (Reverb)</span>
+                <span>{t('3D Space (Reverb)', '3D-пространство (Reverb)')}</span>
                 <Toggle
                   checked={studio.dsp.reverb.enabled}
-                  ariaLabel="Включить 3D-комнату"
+                  ariaLabel={t('Enable Reverb', 'Включить 3D-комнату')}
                   onChange={(enabled) =>
                     studio.updateDsp(
                       (d) => ({ ...d, reverb: { ...d.reverb, enabled } }),
@@ -682,6 +726,7 @@ export function PopupApp() {
                   <div className={styles.seg5}>
                     {REVERB_SPACES.map((id) => {
                       const spec = REVERB_SPACE_DEFAULTS[id];
+                      const label = locale === 'ru' ? spec.labelRu : spec.labelEn;
                       return (
                         <button
                           key={id}
@@ -699,17 +744,17 @@ export function PopupApp() {
                                   preDelayMs: spec.preDelayMs,
                                 },
                               }),
-                              `3D: ${spec.label}`,
+                              `Reverb: ${label}`,
                             )
                           }
                         >
-                          {spec.label}
+                          {label}
                         </button>
                       );
                     })}
                   </div>
                   <SliderControl
-                    label="Глубина (Wet)"
+                    label={t('Mix (Wet)', 'Глубина (Wet)')}
                     value={studio.dsp.reverb.wet}
                     min={0}
                     max={100}
@@ -725,7 +770,7 @@ export function PopupApp() {
                     }
                   />
                   <SliderControl
-                    label="Low-Cut (Срез баса)"
+                    label={t('Low-Cut (Bass Trim)', 'Low-Cut (Срез баса)')}
                     value={studio.dsp.reverb.lowCutHz}
                     min={20}
                     max={1000}
@@ -733,7 +778,7 @@ export function PopupApp() {
                     defaultValue={140}
                     displayValue={
                       studio.dsp.reverb.lowCutHz <= 20
-                        ? 'Выкл.'
+                        ? t('Off', 'Выкл.')
                         : formatCutoffHz(studio.dsp.reverb.lowCutHz)
                     }
                     onChange={(lowCutHz) =>
@@ -753,7 +798,7 @@ export function PopupApp() {
                     defaultValue={9500}
                     displayValue={
                       studio.dsp.reverb.highCutHz >= 20000
-                        ? 'Выкл.'
+                        ? t('Off', 'Выкл.')
                         : formatCutoffHz(studio.dsp.reverb.highCutHz)
                     }
                     onChange={(highCutHz) =>
@@ -771,7 +816,7 @@ export function PopupApp() {
                     max={120}
                     step={1}
                     defaultValue={12}
-                    displayValue={`${Math.round(studio.dsp.reverb.preDelayMs)} мс`}
+                    displayValue={`${Math.round(studio.dsp.reverb.preDelayMs)} ${t('ms', 'мс')}`}
                     onChange={(preDelayMs) =>
                       studio.updateDsp(
                         (d) => ({ ...d, reverb: { ...d.reverb, preDelayMs } }),
@@ -781,13 +826,13 @@ export function PopupApp() {
                     }
                   />
                   <SliderControl
-                    label="Decay (Длина хвоста)"
+                    label={t('Decay (Tail)', 'Decay (Длина хвоста)')}
                     value={studio.dsp.reverb.decaySec}
                     min={0.3}
                     max={5.0}
                     step={0.1}
                     defaultValue={1.2}
-                    displayValue={`${studio.dsp.reverb.decaySec.toFixed(1)} с`}
+                    displayValue={`${studio.dsp.reverb.decaySec.toFixed(1)} ${t('s', 'с')}`}
                     onChange={(decaySec) =>
                       studio.updateDsp(
                         (d) => ({ ...d, reverb: { ...d.reverb, decaySec } }),
@@ -805,7 +850,7 @@ export function PopupApp() {
                 <span>Pitch &amp; Tempo</span>
                 <Toggle
                   checked={studio.dsp.pitch.enabled}
-                  ariaLabel="Включить Pitch и Tempo"
+                  ariaLabel={t('Enable Pitch and Tempo', 'Включить Pitch и Tempo')}
                   onChange={(enabled) =>
                     studio.updateDsp(
                       (d) => ({ ...d, pitch: { ...d.pitch, enabled } }),
@@ -817,7 +862,7 @@ export function PopupApp() {
               {studio.dsp.pitch.enabled && (
                 <>
                   <SliderControl
-                    label="Pitch (Тональность)"
+                    label={t('Pitch (Semitones)', 'Pitch (Тональность)')}
                     value={studio.dsp.pitch.semitones}
                     min={-12}
                     max={12}
@@ -833,7 +878,7 @@ export function PopupApp() {
                     }
                   />
                   <SliderControl
-                    label="Tempo (Скорость)"
+                    label={t('Tempo (Speed)', 'Tempo (Скорость)')}
                     value={studio.dsp.pitch.tempo}
                     min={0.5}
                     max={2}
@@ -859,7 +904,7 @@ export function PopupApp() {
               max={500}
               step={5}
               defaultValue={0}
-              displayValue={`${studio.dsp.delay.enabled ? Math.round(studio.dsp.delay.delayMs) : 0} мс`}
+              displayValue={`${studio.dsp.delay.enabled ? Math.round(studio.dsp.delay.delayMs) : 0} ${t('ms', 'мс')}`}
               onChange={(delayMs) =>
                 studio.updateDsp(
                   (d) => ({ ...d, delay: { enabled: delayMs > 0, delayMs } }),
@@ -870,13 +915,13 @@ export function PopupApp() {
             />
 
             <SliderControl
-              label="Баланс L / R"
+              label={t('L / R Balance', 'Баланс L / R')}
               value={studio.dsp.balance}
               min={-1}
               max={1}
               step={0.02}
               defaultValue={0}
-              displayValue={formatBalance(studio.dsp.balance)}
+              displayValue={formatBalance(studio.dsp.balance, locale)}
               onChange={(balance) =>
                 studio.updateDsp((d) => ({ ...d, balance }), 'Stereo Balance', 'pop-bal')
               }
@@ -886,7 +931,7 @@ export function PopupApp() {
       </div>
 
       {/* AirPods Pro 3 Native Control (collapsible dropdown above Save/File actions) */}
-      <AirPodsCard />
+      <AirPodsCard locale={locale} />
 
       {/* Persistence + File Save/Load */}
       <input
@@ -900,16 +945,22 @@ export function PopupApp() {
         <button
           type="button"
           className={styles.btn}
-          title="Сохранить текущие настройки (автосохранение активно)"
+          title={t(
+            'Save current settings (auto-save is active)',
+            'Сохранить текущие настройки (автосохранение активно)',
+          )}
           onClick={() => void studio.saveCurrentNow()}
         >
           <Save size={13} />
-          Сохранить
+          {t('Save', 'Сохранить')}
         </button>
         <button
           type="button"
           className={styles.btn}
-          title="Сохранить все настройки и пресеты в файл .json"
+          title={t(
+            'Export all settings and presets to a .json file',
+            'Сохранить все настройки и пресеты в файл .json',
+          )}
           onClick={() => {
             void (async () => {
               const json = await studio.exportFullBackup();
@@ -917,16 +968,20 @@ export function PopupApp() {
             })();
           }}
         >
-          <Download size={13} />В файл
+          <Download size={13} />
+          {t('Export', 'В файл')}
         </button>
         <button
           type="button"
           className={styles.btn}
-          title="Загрузить бэкап настроек или пресеты Ears из .json"
+          title={t(
+            'Import settings backup or Ears presets from .json',
+            'Загрузить бэкап настроек или пресеты Ears из .json',
+          )}
           onClick={() => fileInputRef.current?.click()}
         >
           <Upload size={13} />
-          Из файла
+          {t('Import', 'Из файла')}
         </button>
       </div>
 
@@ -936,7 +991,7 @@ export function PopupApp() {
         onClick={openFullStudio}
       >
         <Sliders size={14} />
-        Открыть полную студию (32 полосы)
+        {t('Open Full Studio (32 Bands)', 'Открыть полную студию (32 полосы)')}
         <Maximize2 size={12} />
       </button>
     </div>

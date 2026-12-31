@@ -4,127 +4,131 @@
 
 # Pulse+
 
-**Профессиональная Web Audio API + AudioWorklet DSP-студия и нативное управление AirPods Pro 3 прямо в браузере**
+**Real-time Web Audio API + AudioWorklet DSP Studio & Native AirPods Pro 3 Control for Chromium Browsers**
 
-![Version](https://img.shields.io/badge/Version-2.2.0-30d158?style=flat-square)
+[![Русская версия](https://img.shields.io/badge/🇷🇺_Русская_версия-README.ru.md-0a84ff?style=for-the-badge)](README.ru.md)
+
+![Version](https://img.shields.io/badge/Version-2.3.0-30d158?style=flat-square)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-0a84ff?style=flat-square)
 ![Web Audio API](https://img.shields.io/badge/DSP-Web_Audio_%2B_AudioWorklet-6366f1?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0_Strict-3178c6?style=flat-square)
 ![React](https://img.shields.io/badge/React-19-61dafb?style=flat-square&logoColor=000)
 ![Native Messaging](https://img.shields.io/badge/AirPods_Pro_3-Native_Messaging-000000?style=flat-square)
+![Languages](https://img.shields.io/badge/UI-English_%2B_Русский-8b5cf6?style=flat-square)
 
 </div>
 
 ---
 
-**Pulse+** — это полноценный браузерный аудиопроцессор реального времени для **Brave, Chrome, Edge, Opera и Vivaldi**, вдохновлённый инструментами уровня _Equalizer APO_, _Peace_, _SteelSeries Sonar_ и _Logic Pro_, выполненный в эстетике **macOS Tahoe (Liquid Glass)**.
+**Pulse+** is a production-grade, real-time browser DSP workstation for **Brave, Google Chrome, Edge, Opera, and Vivaldi** — inspired by _Equalizer APO_, _Peace_, _SteelSeries Sonar_, and _Logic Pro_, crafted with a clean **macOS Tahoe (Liquid Glass)** aesthetic.
 
-Захват звука выполняется через `chrome.tabCapture` + Offscreen Document, поэтому обработка работает на **любых сайтах** — включая потоковые сервисы с CORS и DRM (**YouTube, Spotify, SoundCloud, Twitch, Netflix, Kick**). Для управления аппаратными режимами **AirPods Pro 3** используется безопасный **Native Messaging host** (`com.audiostudio.airpods`).
+Audio is captured via `chrome.tabCapture` + Offscreen Document, so processing works on **any website**, including CORS- and DRM-protected streaming services (**YouTube, Spotify, SoundCloud, Twitch, Netflix, Kick**). Hardware noise control for **AirPods Pro 3** is handled via a secure **Native Messaging host** (`com.audiostudio.airpods`).
 
-## Содержание
+> **UI Language:** English by default; switch to Russian (`EN | RU`) anytime in the top bar of the full Studio page.
 
-- [DSP-модули и возможности](#dsp-модули-и-возможности)
-- [Быстрая панель (Popup)](#быстрая-панель-popup)
-- [Управление AirPods Pro 3 (macOS и Windows)](#управление-airpods-pro-3-macos-и-windows)
-  - [Установка на macOS (Brave / Chrome)](#установка-на-macos-brave--chrome)
-  - [Установка на Windows (Brave / Chrome)](#установка-на-windows-brave--chrome)
-  - [Удаление Native Messaging хоста](#удаление-native-messaging-хоста)
-  - [Чек-лист ручной проверки](#чек-лист-ручной-проверки)
-- [Схема обработки сигнала](#схема-обработки-сигнала)
-- [Совместимость с «Ears: Bass Boost, EQ Any Audio!»](#совместимость-с-ears-bass-boost-eq-any-audio)
-- [Быстрая установка и запуск расширения](#быстрая-установка-и-запуск-расширения)
-- [Горячие клавиши](#горячие-клавиши)
-- [Архитектура проекта](#архитектура-проекта)
-- [Скрипты разработки](#скрипты-разработки)
-- [Ограничения Manifest V3, Web Audio API и CLI](#ограничения-manifest-v3-web-audio-api-и-cli)
+## Table of Contents
 
----
-
-## DSP-модули и возможности
-
-| Модуль                                 | Параметры и особенности                                                                                                                                                                                                                                                                                                                   |
-| :------------------------------------- | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Parametric Equalizer (до 32 полос)** | 8 типов фильтров: `Low Shelf`, `High Shelf`, `Bell`, `Notch`, `Low Pass`, `High Pass`, `Band Pass`, `Peaking`. Интерактивный 60 FPS график с точной цифровой АЧХ (формулы RBJ biquad), перетаскивание точек (`Hz` / `dB`), колесо мыши для `Q`, двойной клик для добавления полосы, ПКМ для удаления, `Solo` и `Bypass` на каждую полосу. |
-| **Dynamics Compressor**                | `Threshold`, `Ratio`, `Attack`, `Release`, `Knee`, `Makeup Gain`, параллельное смешивание **`Dry / Wet`** и живая кривая компрессии. 6 готовых пресетов: **Streaming, Music, Movies, Voice, Night, Gaming**.                                                                                                                              |
-| **Brickwall Limiter**                  | Реальный **5 мс Lookahead Brickwall Limiter** внутри `AudioWorkletProcessor` с настраиваемым `Ceiling` (`-6 .. -0.1 dBFS`) и `Release` — исключает цифровой клиппинг даже при экстремальном Bass Boost.                                                                                                                                   |
-| **Bass Processor**                     | Отдельный блок низких частот: **Bass** (`92 Hz`), **Sub Bass** (`46 Hz`), **Warmth** (мягкая ламповая гармоническая сатурация в AudioWorklet) и **Punch** (`150 Hz`).                                                                                                                                                                     |
-| **Voice Enhancer**                     | **Voice Presence**, **Dialogue Boost**, **Noise Reduction** (soft downward expander в AudioWorklet), **Air** (`11 kHz`) и **Clarity**.                                                                                                                                                                                                    |
-| **Stereo Width (Mid / Side)**          | Режимы **Mono**, **Normal**, **Wide**, **Ultra Wide** + плавный слайдер `0–200%` в AudioWorklet с сохранением фазовой моно-когерентности баса `< 140 Hz`.                                                                                                                                                                                 |
-| **Loudness Normalization**             | Автоматическое выравнивание воспринимаемой громкости в реальном времени к целевому уровню **LUFS** (`-24 .. -9 LUFS`).                                                                                                                                                                                                                    |
-| **Headphone AutoEQ (Harman)**          | Готовые параметрические профили коррекции АЧХ для 12 популярных моделей наушников (**AirPods Pro 2 / 1 / 3 / 4 / Max, EarPods, Sony WH-1000XM5/XM4, Sennheiser HD 650, Beyerdynamic DT 770/990, HyperX Cloud II, ATH-M50x**) — работают отдельным слоем поверх вашего EQ.                                                                 |
-| **Виртуальный 3D-звук (HRTF)**         | Объёмная сцена вне головы через `PannerNode (HRTF)` + тыловой surround (L−R) + Bauer crossfeed (ITD и тень головы). 4 режима (**Мониторы, Кино 5.1, Игры 3D, Crossfeed**) и настройки глубины, угла колонок (`±15–90°`), дистанции (`0.6–3.0 м`) и crossfeed.                                                                             |
-| **3D-пространство (Convolver Reverb)** | 5 пространств (**Комната, Студия, Plate, Зал, Концерт**) + студийные фильтры мокрого сигнала: **Low-Cut** (`20–1000 Hz`, срезает гулкий бас в хвосте), **High-Cut / Damping** (`1.5–20 kHz`), **Pre-Delay** (`0–120 мс`), **Decay** (`0.3–5.0 с`) и **Wet** (`0–100%`).                                                                   |
-| **AirPods Pro 3 (Native Control)**     | Реальное переключение режимов наушников (**Выкл. / Прозрачность / Адаптивность / Шумоподавление**) и **Распознавания разговора** через Native Messaging host (`com.audiostudio.airpods`) поверх `pods-control` (macOS) и `librepods-ctl` (Windows).                                                                                       |
-| **Микшер вкладок (0–300%)**            | В Popup видны все вкладки со звуком: отдельный ползунок громкости `0–300%`, кнопка Mute и быстрое переключение активной вкладки.                                                                                                                                                                                                          |
-| **A/B-сравнение и Баланс L/R**         | Мгновенное переключение между слотами **A** и **B** (`A→B` копирование) + точный стерео-баланс левого/правого канала (`StereoPannerNode`).                                                                                                                                                                                                |
-| **Pitch & Tempo и Lip-Sync Delay**     | Сдвиг тональности в реальном времени (`-12 .. +12` полутонов в AudioWorklet), скорость медиа (`0.5×–2.0×`) и задержка синхронизации звука `0–500 мс` для Bluetooth/стримов.                                                                                                                                                               |
-| **Авто-ночной режим и Запись (REC)**   | Автоматическое включение **Night Mode + Limiter** по расписанию (через `chrome.alarms`) и запись обработанного звука вкладки в файл `.webm` (Opus 192 kbps) в 1 клик.                                                                                                                                                                     |
-| **Визуализация 60 FPS**                | **FFT Spectrum Analyzer** (на фоне EQ и отдельным модулем), **Oscilloscope (Waveform)**, стерео-пикметры `OUT L / R`, индикатор `Gain Reduction` и оценка `LUFS`.                                                                                                                                                                         |
+- [DSP Modules & Features](#dsp-modules--features)
+- [Quick Popup Panel](#quick-popup-panel)
+- [AirPods Pro 3 Hardware Control (macOS & Windows)](#airpods-pro-3-hardware-control-macos--windows)
+  - [macOS Setup (Brave / Chrome)](#macos-setup-brave--chrome)
+  - [Windows Setup (Brave / Chrome)](#windows-setup-brave--chrome)
+  - [Uninstalling the Native Host](#uninstalling-the-native-host)
+  - [Manual Verification Checklist](#manual-verification-checklist)
+- [Signal Flow](#signal-flow)
+- [Compatibility with "Ears: Bass Boost, EQ Any Audio!"](#compatibility-with-ears-bass-boost-eq-any-audio)
+- [Installation & Build](#installation--build)
+- [Keyboard Shortcuts](#keyboard-shortcuts)
+- [Project Architecture](#project-architecture)
+- [Development Scripts](#development-scripts)
+- [Manifest V3, Web Audio & CLI Limitations](#manifest-v3-web-audio--cli-limitations)
 
 ---
 
-## Быстрая панель (Popup)
+## DSP Modules & Features
 
-Во всплывающей панели при клике по иконке **Pulse+** доступны:
-
-- **Мини-эквалайзер + живой FFT:** отображает полную кривую **всех полос (до 32)** и позволяет перетаскивать **3–5 опорных точек** (двойной клик сбрасывает точку в `0 dB`).
-- **Карточка AirPods Pro 3:** управление шумом (`Выкл.`, `Прозрачность`, `Адаптивность`, `Шумоподавление`), `Распознавание разговора` (`Выкл.` / `Вкл.`), кнопка обновления статуса и раздельные диагностики («Нет хоста», «Нет CLI», «AirPods не подключены»).
-- **Быстрые пресеты:** `Hot`, `Stable`, `Flat`, `Bass`, `Vocal` + A/B-сравнение + AutoEQ.
-- **Микшер вкладок, Compressor (5 пресетов), Stereo Width, Bass Boost, Voice Clarity, Limiter.**
-- **3D-комнаты (Wet, Low-Cut, High-Cut, Pre-Delay, Decay), Pitch/Tempo, Delay, Баланс L/R и запись `REC`.**
-- **Сохранение и файлы:** «Сохранить», «В файл» (`.json`) и «Из файла» (бэкап или пресеты Ears).
+| Module                                    | Capabilities                                                                                                                                                                                                                                                                                                                       |
+| :---------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Parametric Equalizer (up to 32 bands)** | 8 filter types: `Low Shelf`, `High Shelf`, `Bell`, `Notch`, `Low Pass`, `High Pass`, `Band Pass`, `Peaking`. Interactive 60 FPS canvas with exact RBJ biquad math, drag nodes (`Hz` / `dB`), scroll wheel for `Q`, double-click to add, right-click to delete, per-band `Solo` and `Bypass`.                                       |
+| **Dynamics Compressor**                   | `Threshold`, `Ratio`, `Attack`, `Release`, `Knee`, `Makeup Gain`, parallel **`Dry / Wet`** blend, and live transfer curve. 6 presets: **Streaming, Music, Movies, Voice, Night, Gaming**.                                                                                                                                          |
+| **Brickwall Limiter**                     | True **5 ms Lookahead Brickwall Limiter** inside `AudioWorkletProcessor` with adjustable `Ceiling` (`-6 .. -0.1 dBFS`) and `Release` — prevents digital clipping even under extreme Bass Boost.                                                                                                                                    |
+| **Bass Processor**                        | Dedicated low-end shaping: **Bass** (`92 Hz`), **Sub Bass** (`46 Hz`), **Warmth** (analog-style low-band harmonic saturation in AudioWorklet), and **Punch** (`150 Hz`).                                                                                                                                                           |
+| **Voice Enhancer**                        | **Voice Presence**, **Dialogue Boost**, **Noise Reduction** (soft downward expander in AudioWorklet), **Air** (`11 kHz`), and **Clarity**.                                                                                                                                                                                         |
+| **Stereo Width (Mid / Side)**             | **Mono**, **Normal**, **Wide**, **Ultra Wide** + smooth `0–200%` slider in AudioWorklet while keeping sub-bass mono-coherent (`< 140 Hz`).                                                                                                                                                                                         |
+| **Loudness Normalization**                | Real-time automatic leveling toward your target **LUFS** (`-24 .. -9 LUFS`).                                                                                                                                                                                                                                                       |
+| **Headphone AutoEQ (Harman Target)**      | Built-in parametric correction profiles for 12 popular headphones (**AirPods Pro 2 / 1 / 3 / 4 / Max, EarPods, Sony WH-1000XM5/XM4, Sennheiser HD 650, Beyerdynamic DT 770/990, HyperX Cloud II, ATH-M50x**) applied as a separate layer beneath your EQ.                                                                          |
+| **Virtual 3D Spatial Audio (HRTF)**       | Out-of-head speaker soundstage using `PannerNode (HRTF)` virtual front speakers + rear surround channels (`L − R` at `±115°`) + Bauer binaural crossfeed (ITD + head-shadow low-pass). 4 modes (**Monitors, Cinema 5.1, Gaming 3D, Crossfeed**) with `Depth`, `Speaker Angle (±15°–90°)`, `Distance (0.6–3.0 m)`, and `Crossfeed`. |
+| **3D Space (Convolver Reverb)**           | 5 acoustic spaces (**Room, Studio, Plate, Hall, Concert**) + studio wet-path filters: **Low-Cut** (`20–1000 Hz`, trims bass mud from the tail), **High-Cut / Damping** (`1.5–20 kHz`), **Pre-Delay** (`0–120 ms`), **Decay** (`0.3–5.0 s`), and **Wet** (`0–100%`).                                                                |
+| **AirPods Pro 3 (Native Control)**        | Real hardware noise control (**Off / Transparency / Adaptive / Noise Cancellation**) and **Conversation Awareness** via Native Messaging host (`com.audiostudio.airpods`) using `pods-control` (macOS) and `librepods-ctl` (Windows).                                                                                              |
+| **Tab Mixer (0–300%)**                    | View all audible tabs in the Popup with independent `0–300%` gain sliders, Mute toggle, and instant tab switching.                                                                                                                                                                                                                 |
+| **A/B Compare & L/R Balance**             | Instant A/B slot switching (`A→B` copy) plus precise stereo panning (`StereoPannerNode`).                                                                                                                                                                                                                                          |
+| **Pitch & Tempo + Lip-Sync Delay**        | Real-time granular pitch shifting (`-12 .. +12` semitones in AudioWorklet), playback speed (`0.5×–2.0×`), and `0–500 ms` lip-sync audio delay for Bluetooth / streams.                                                                                                                                                             |
+| **Scheduled Night Mode & REC**            | Automatically enables **Night Mode + Limiter** overnight (`chrome.alarms`) and records post-DSP processed tab audio to `.webm` (Opus 192 kbps) in one click.                                                                                                                                                                       |
+| **60 FPS Visualizers**                    | Real-time **FFT Spectrum Analyzer**, **Oscilloscope**, stereo peak meters `OUT L / R`, `Gain Reduction`, and `LUFS` readout.                                                                                                                                                                                                       |
 
 ---
 
-## Управление AirPods Pro 3 (macOS и Windows)
+## Quick Popup Panel
 
-Архитектура:
+Clicking the **Pulse+** toolbar icon gives instant access without opening a new tab:
+
+- **Interactive Mini-EQ + Live FFT:** renders the combined curve of **all bands (up to 32)** with **3–5 directly draggable nodes** (double-click resets to `0 dB`).
+- **Quick Presets & A/B Compare:** `Hot`, `Stable`, `Flat`, `Bass`, `Vocal`, all custom / Ears presets, and AutoEQ headphone profiles.
+- **Tab Mixer, Compressor (5 expandable presets), Stereo Width, Bass Boost, Voice Clarity, Limiter.**
+- **Expandable FX rack:** Virtual 3D Spatial Audio (HRTF), Convolver Reverb (`Wet`, `Low-Cut`, `High-Cut`, `Pre-Delay`, `Decay`), Pitch/Tempo, Audio Delay, and L/R Balance.
+- **Collapsible AirPods Pro 3 card** positioned cleanly above Save / Export / Import (neutral styling when not configured so users without AirPods never see red warnings).
+
+---
+
+## AirPods Pro 3 Hardware Control (macOS & Windows)
+
+Architecture:
 
 ```text
 Popup (React) → Service Worker → chrome.runtime.sendNativeMessage('com.audiostudio.airpods')
-  → Node.js Native Host (4 байта UInt32LE + UTF-8 JSON, execFile с абсолютными путями, белый список команд)
+  → Node.js Native Host (4-byte UInt32LE + UTF-8 JSON, execFile with absolute paths & strict allowlist)
   → CLI (macOS: pods-control | Windows: librepods-ctl.exe)
 ```
 
-Расширение **не** использует Web Bluetooth, не ставит и не модифицирует драйверы и не меняет настройки Secure Boot.
+The extension does **not** use Web Bluetooth, does **not** write custom Bluetooth/AAP drivers, and never modifies Secure Boot or system driver settings.
 
-### Установка на macOS (Brave / Chrome)
+### macOS Setup (Brave / Chrome)
 
-1. Установите `pods-control` (требуются Command Line Tools: `xcode-select --install`):
+1. Install `pods-control` (requires Xcode Command Line Tools: `xcode-select --install`):
    ```bash
    brew install raulgg/tap/pods-control
    ```
-2. Загрузите собранное расширение `dist/` в Brave (`brave://extensions`) или Chrome (`chrome://extensions`) и скопируйте **ID расширения** (32 символа, например `abcdefghijklmnopabcdefghijklmnop`). Его также можно скопировать прямо из карточки AirPods в Popup.
-3. Запустите скрипт установки native-хоста (устанавливает обёртку с абсолютным путём к `node` и манифесты для **Brave** и **Chrome**):
+2. Load the built `dist/` folder in Brave (`brave://extensions`) or Chrome (`chrome://extensions`) and copy the **32-character Extension ID** (also copyable directly inside the AirPods card in the Popup).
+3. Run the macOS host installer (installs an executable launcher pinned to your absolute `node` binary plus manifests for **Brave** and **Chrome**):
    ```bash
-   cd audio-studio/native-host/scripts
-   ./install-macos.sh --extension-id <ВАШ_32_СИМВОЛЬНЫЙ_ID>
+   cd native-host/scripts
+   ./install-macos.sh --extension-id <YOUR_32_CHAR_EXTENSION_ID>
    ```
-   - Чтобы установить только для одного браузера: добавьте `--browser brave` или `--browser chrome`.
-   - Пути манифестов на macOS:
+   - To install for only one browser: add `--browser brave` or `--browser chrome`.
+   - Manifest locations:
      - Brave: `~/Library/Application Support/BraveSoftware/Brave-Browser/NativeMessagingHosts/com.audiostudio.airpods.json`
      - Chrome: `~/Library/Application Support/Google/Chrome/NativeMessagingHosts/com.audiostudio.airpods.json`
-4. Подключите AirPods Pro 3 по Bluetooth (для `Распознавания разговора` выберите AirPods как устройство вывода звука macOS).
+4. Connect your AirPods Pro 3 over Bluetooth (for **Conversation Awareness**, select AirPods as your macOS audio output device).
 
-### Установка на Windows (Brave / Chrome)
+### Windows Setup (Brave / Chrome)
 
-1. Установите и запустите **LibrePods для Windows** из [`github.com/raab-ing/librepods-windows`](https://github.com/raab-ing/librepods-windows) (приложение должно работать в системном трее; рядом с ним устанавливается `%LOCALAPPDATA%\LibrePods\librepods-ctl.exe`).
-   - _Драйвер KMDF и параметры Secure Boot настраиваются пользователем отдельно по инструкции самого LibrePods — наши скрипты их не трогают._
-2. Загрузите `dist/` в Brave (`brave://extensions`) или Chrome (`chrome://extensions`) и скопируйте **ID расширения**.
-3. В PowerShell (права администратора **не требуются** — запись идёт в `HKCU`) выполните:
+1. Install and launch **LibrePods for Windows** from [`github.com/raab-ing/librepods-windows`](https://github.com/raab-ing/librepods-windows) (the app must stay running in the system tray; `%LOCALAPPDATA%\LibrePods\librepods-ctl.exe` is installed alongside it).
+   - _KMDF driver and Secure Boot setup are managed separately by the user per LibrePods' own documentation — our scripts never modify drivers or Secure Boot._
+2. Load `dist/` in Brave (`brave://extensions`) or Chrome (`chrome://extensions`) and copy the **32-character Extension ID**.
+3. In PowerShell (no Administrator privileges required — writes only to `HKCU`):
    ```powershell
-   cd audio-studio\native-host\scripts
-   powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -ExtensionId <ВАШ_32_СИМВОЛЬНЫЙ_ID>
+   cd native-host\scripts
+   powershell -ExecutionPolicy Bypass -File .\install-windows.ps1 -ExtensionId <YOUR_32_CHAR_EXTENSION_ID>
    ```
-   - Для одного браузера: `-Browser brave` или `-Browser chrome`.
-   - Если `librepods-ctl.exe` лежит в нестандартной папке: `-CliPath "C:\Path\To\librepods-ctl.exe"`.
-   - Создаются `.bat`-обёртка, UTF-8 (без BOM) манифест в `%LOCALAPPDATA%\PulsePlus\AirPodsHost\` и ключи реестра:
+   - Single browser option: `-Browser brave` or `-Browser chrome`.
+   - Custom CLI path option: `-CliPath "C:\Path\To\librepods-ctl.exe"`.
+   - Creates a `.bat` wrapper and BOM-less UTF-8 manifest in `%LOCALAPPDATA%\PulsePlus\AirPodsHost\` and registers:
      - Brave: `HKCU\Software\BraveSoftware\Brave-Browser\NativeMessagingHosts\com.audiostudio.airpods`
      - Chrome: `HKCU\Software\Google\Chrome\NativeMessagingHosts\com.audiostudio.airpods`
 
-> **Важное ограничение Windows (`librepods-ctl`):** по исходникам `raab-ing/librepods-windows` (`windows/shared/librepods-ctl.cpp` и `windows/main.cpp`) утилита `librepods-ctl.exe` отправляет команду в именованный канал `librepods_server` в одну сторону и ничего не читает в ответ, а официальной команды для «Распознавания разговора» в CLI нет (только `noise:off`, `noise:transparency`, `noise:adaptive`, `noise:anc`). Поэтому на Windows Pulse+ честно оставляет статус непрочитанным (не подсвечивает фейковый активный режим) и держит кнопки «Распознавание разговора» неактивными.
+> **Windows (`librepods-ctl`) Limitation:** Based on `raab-ing/librepods-windows` source (`windows/shared/librepods-ctl.cpp` & `windows/main.cpp`), `librepods-ctl.exe` is strictly one-way (writes a command to `librepods_server` and closes without reading a reply) and does not expose a public Conversation Awareness command (only `noise:off`, `noise:transparency`, `noise:adaptive`, `noise:anc`). On Windows, Pulse+ honestly leaves active status unread (never faking active buttons) and keeps Conversation Awareness disabled.
 
-### Удаление Native Messaging хоста
+### Uninstalling the Native Host
 
 - **macOS:**
   ```bash
@@ -135,21 +139,17 @@ Popup (React) → Service Worker → chrome.runtime.sendNativeMessage('com.audio
   powershell -ExecutionPolicy Bypass -File .\native-host\scripts\uninstall-windows.ps1
   ```
 
-### Чек-лист ручной проверки
+### Manual Verification Checklist
 
-1. **Без установленного хоста:** откройте Popup → карточка AirPods показывает бейдж **«Нет хоста»**, сообщение с ID расширения и кнопкой копирования, все кнопки режимов неактивны.
-2. **С хостом, но без CLI:** установите хост без `pods-control` / `librepods-ctl.exe` → карточка показывает **«Нет CLI»** и подсказку по установке.
-3. **С хостом и CLI, наушники отключены (macOS):** карточка показывает **«Не подключены»**, кнопки неактивны.
-4. **Подключённые AirPods Pro 3 (macOS):**
-   - Откройте Popup → отображается имя наушников, подсвечен реальный текущий режим и состояние «Распознавания разговора».
-   - Если в настройках macOS отключено «Разрешить режим Выкл.», кнопка **Выкл.** неактивна.
-   - Нажмите **Шумоподавление** → **Прозрачность** → **Адаптивность** → после каждого клика режим меняется в наушниках и перечитывается обратно.
-   - Переключите **Распознавание разговора** (`Вкл.` / `Выкл.`) → состояние обновляется по факту чтения с наушников.
-5. **Windows + запущенный LibrePods:** нажмите **Шумоподавление** / **Прозрачность** / **Адаптивность** / **Выкл.** → режим меняется в наушниках (видно в трее LibrePods), «Распознавание разговора» неактивно. Если закрыть LibrePods — появляется сообщение, что приложение не запущено.
+1. **Without native host:** open Popup → expand AirPods card → displays **No host**, extension ID with Copy button, all controls disabled.
+2. **Host installed, CLI missing:** displays **No CLI** with install command.
+3. **Host + CLI installed, AirPods disconnected (macOS):** displays **Disconnected**, controls disabled.
+4. **AirPods Pro 3 connected (macOS):** displays real device name, highlights live listening mode and Conversation Awareness state; switches between Noise Cancellation / Transparency / Adaptive / Off and reads back live state after each click; disables Off if disallowed in macOS settings.
+5. **Windows + LibrePods running:** clicking any noise mode switches it on the AirPods; Conversation Awareness stays disabled; closing LibrePods shows an informative "LibrePods off" message.
 
 ---
 
-## Схема обработки сигнала
+## Signal Flow
 
 ```mermaid
 flowchart LR
@@ -172,23 +172,21 @@ flowchart LR
 
 ---
 
-## Совместимость с «Ears: Bass Boost, EQ Any Audio!»
+## Compatibility with "Ears: Bass Boost, EQ Any Audio!"
 
-Pulse+ поддерживает двусторонний обмен пресетами с расширением **Ears: Bass Boost, EQ Any Audio!**:
-
-- **Прямой импорт** — через «Из файла» в Popup или в разделе **Пресеты, Ears, Сайты и Бэкап → Импорт (Studio / Ears JSON)**.
-- **Обратный экспорт** — кнопка **Экспорт в Ears** сохраняет пресет в формат `{ frequencies, gains, qs }`.
+- **Direct Import:** use **Import** in the Popup or **Presets, Ears, Sites & Backup → Import (Studio / Ears)**. Automatically detects single Ears presets, arrays, and multi-preset dictionaries (`{ frequencies, gains, qs }`) without losing parameters.
+- **Reverse Export:** click **Export Ears** to export back to native Ears JSON format.
 
 ---
 
-## Быстрая установка и запуск расширения
+## Installation & Build
 
-### Требования
+### Prerequisites
 
-- **Node.js >= 20.19** и **npm**
-- Chromium-браузер версии **123+**: Brave, Google Chrome, Microsoft Edge, Opera, Vivaldi
+- **Node.js >= 20.19** and **npm**
+- Any Chromium browser **v123+**: Brave, Chrome, Edge, Opera, Vivaldi
 
-### Сборка и загрузка
+### Build & Load Unpacked
 
 ```bash
 git clone https://github.com/Teryffy/audio-studio.git
@@ -198,79 +196,66 @@ npm test
 npm run build
 ```
 
-1. Откройте `brave://extensions` (или `chrome://extensions`).
-2. Включите **Режим разработчика (Developer mode)**.
-3. Нажмите **Загрузить распакованное (Load unpacked)** и выберите папку `dist/`.
-4. Перезагрузите расширение (`↻`) после пересборки.
+1. Open `brave://extensions` (or `chrome://extensions`).
+2. Enable **Developer mode**.
+3. Click **Load unpacked** and select the `dist/` folder.
 
 ---
 
-## Горячие клавиши
+## Keyboard Shortcuts
 
-| Действие                                             | Сочетание по умолчанию                      |
-| :--------------------------------------------------- | :------------------------------------------ |
-| Включить / выключить DSP (Bypass) на текущей вкладке | `Alt + Shift + E`                           |
-| Следующий пресет                                     | `Alt + Shift + .`                           |
-| Предыдущий пресет                                    | `Alt + Shift + ,`                           |
-| Отменить / Повторить в студии                        | `Ctrl / Cmd + Z` · `Ctrl / Cmd + Shift + Z` |
+| Action                                 | Default Shortcut                            |
+| :------------------------------------- | :------------------------------------------ |
+| Toggle DSP (Bypass) on the current tab | `Alt + Shift + E`                           |
+| Next preset                            | `Alt + Shift + .`                           |
+| Previous preset                        | `Alt + Shift + ,`                           |
+| Undo / Redo in Full Studio             | `Ctrl / Cmd + Z` · `Ctrl / Cmd + Shift + Z` |
 
 ---
 
-## Архитектура проекта
+## Project Architecture
 
 ```text
 native-host/
-  src/
-    host.mjs                   # Точка входа Native Messaging (stdin/stdout 4-byte framing, логи в stderr)
-    framing.mjs                # Кодер/декодер 4-байтового UInt32LE + UTF-8 JSON
-    protocol.mjs               # Белый список команд и формат ответов
-    execCli.mjs                # Безопасный execFile с абсолютными путями и таймаутом
-    macos.mjs                  # Адаптер pods-control (--json, перечитывание состояния)
-    windows.mjs                # Адаптер librepods-ctl.exe (noise:*, честный отказ от неподдерживаемого)
-    dispatcher.mjs             # Маршрутизатор запросов по ОС
-  scripts/
-    install-macos.sh           # Установка обёртки и манифеста для Brave/Chrome на macOS
-    uninstall-macos.sh         # Удаление на macOS
-    install-windows.ps1        # Установка .bat, манифеста и ключей HKCU для Brave/Chrome на Windows
-    uninstall-windows.ps1      # Удаление на Windows
-  tests/
-    host.test.mjs              # Автотесты фрейминга, безопасности и хоста с фейковыми CLI
+  src/                         # Node.js Native Messaging host (4-byte framing, allowlist, macOS & Windows adapters)
+  scripts/                     # install/uninstall scripts for macOS & Windows (Brave & Chrome)
+  tests/host.test.mjs          # Automated tests with fake pods-control & librepods-ctl.exe CLIs
 public/
   manifest.json                # Manifest V3 (tabCapture, offscreen, nativeMessaging, commands)
-  icons/                       # PNG-иконки 16, 32, 48, 128 px
-  worklets/dsp-processor.js    # AudioWorkletProcessor (Limiter, Stereo M/S, Warmth, Loudness, NR, Pitch)
+  worklets/dsp-processor.js    # AudioWorkletProcessor (Limiter, M/S Stereo, Warmth, Loudness, NR, Pitch)
 src/
-  audio-engine/                # AudioStudioGraph, Reverb IR (Low-Cut/High-Cut/Pre-Delay/Decay)
-  background/                  # Service Worker, tabCapture, airpodsNative.ts, микшер, расписание, REC
+  audio-engine/                # AudioStudioGraph, SpatialAudioStage (HRTF + Crossfeed), Reverb IR
+  background/                  # MV3 Service Worker, tabCapture, airpodsNative, Tab Mixer, Night Schedule, REC
   components/                  # EqCanvas, PopupEqCanvas, VisualizerCanvas, AirPodsCard, SpaceAndToolsPanel, ...
-  dsp/                         # Типы DSP, biquadMath, AutoEQ, пресеты, earsCompat
+  dsp/                         # Types, RBJ biquad math, AutoEQ, factory presets, Ears compat
   hooks/                       # useAudioStudio, useAirPods, useUndoRedo
-  offscreen/                   # Offscreen Document хост Web Audio и 60 FPS стриминга
-  options/                     # Полноэкранная DSP-станция Pulse+
-  popup/                       # Быстрый Liquid Glass Popup
+  offscreen/                   # Offscreen Document Web Audio host & 60 FPS meter port
+  options/                     # Full-screen Pulse+ Studio (with EN/RU switcher)
+  popup/                       # Liquid Glass Popup
   services/                    # messages, airpodsTypes, siteMatcher
-  storage/                     # chrome.storage.sync + local fallback + экспорт/импорт бэкапа
+  storage/                     # chrome.storage.sync + local fallback + full JSON backup
+  utils/                       # i18n (EN/RU), logarithmic frequency & dB math
 ```
 
 ---
 
-## Скрипты разработки
+## Development Scripts
 
 ```bash
-npm test              # Автотесты Native Messaging хоста с поддельными CLI (node --test)
-npm run build         # TypeScript check + сборка pages, background и content в dist/
-npm run typecheck     # Строгая проверка типов (strict: true)
+npm test              # Run Native Messaging host tests with fake CLIs (node --test)
+npm run build         # TypeScript check + build pages, background, and content to dist/
+npm run typecheck     # Strict TypeScript check
 npm run lint          # ESLint 10 (strictTypeChecked + react-hooks + native-host)
-npm run format        # Форматирование Prettier
-npm run format:check  # Проверка форматирования
-npm run zip           # Сборка архива release/pulse-plus-<version>.zip
+npm run format        # Format with Prettier
+npm run format:check  # Check formatting
+npm run zip           # Package release/pulse-plus-<version>.zip
 ```
 
 ---
 
-## Ограничения Manifest V3, Web Audio API и CLI
+## Manifest V3, Web Audio & CLI Limitations
 
-- **Обязательный user gesture для захвата вкладки:** Chromium не позволяет молча перехватывать звук фоновых вкладок без действия пользователя (иконка **Pulse+** или `Alt + Shift + E`).
-- **Lookahead-задержка лимитера:** 5 мс lookahead-буфер предотвращает клиппинг.
-- **macOS `pods-control`:** опирается на приватные API macOS; для «Распознавания разговора» AirPods должны быть выбраны как устройство вывода звука macOS.
-- **Windows `librepods-ctl`:** требует запущенного приложения LibrePods (и установленного пользователем KMDF-драйвера); CLI не умеет возвращать статус и не имеет официальной команды для «Распознавания разговора».
+- **User gesture required for tab capture:** Chromium does not allow silently capturing background tabs without a user action (clicking **Pulse+** or pressing `Alt + Shift + E`).
+- **Limiter lookahead:** The Brickwall Limiter uses a 5 ms lookahead buffer to guarantee zero clipping.
+- **macOS `pods-control`:** Uses private macOS audio APIs; Conversation Awareness requires AirPods to be selected as the macOS audio output device.
+- **Windows `librepods-ctl`:** Requires the LibrePods desktop app running in the tray; CLI is write-only and does not support reading back status or toggling Conversation Awareness.

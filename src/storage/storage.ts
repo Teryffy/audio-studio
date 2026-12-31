@@ -60,6 +60,7 @@ function normalizeSites(raw: unknown): Record<string, SiteProfile> {
 function normalizePrefs(raw: unknown): StudioPreferences {
   const base = structuredClone(DEFAULT_PREFERENCES);
   if (!isObject(raw)) return base;
+  if (raw.locale === 'en' || raw.locale === 'ru') base.locale = raw.locale;
   if (raw.theme === 'system' || raw.theme === 'light' || raw.theme === 'dark')
     base.theme = raw.theme;
   if (typeof raw.autoSave === 'boolean') base.autoSave = raw.autoSave;
@@ -195,9 +196,9 @@ export async function importFullSettingsBackup(rawJson: string): Promise<StudioS
   try {
     parsed = JSON.parse(rawJson);
   } catch {
-    throw new Error('Файл не является корректным JSON.');
+    throw new Error('Invalid JSON file.');
   }
-  if (!isObject(parsed)) throw new Error('Некорректный формат файла настроек.');
+  if (!isObject(parsed)) throw new Error('Invalid Pulse+ settings file format.');
 
   const rawState = isObject(parsed.state) ? parsed.state : parsed;
   if (
@@ -205,7 +206,7 @@ export async function importFullSettingsBackup(rawJson: string): Promise<StudioS
     !('customPresets' in rawState) &&
     !('siteProfiles' in rawState)
   ) {
-    throw new Error('В файле не найдены настройки Pulse+.');
+    throw new Error('No Pulse+ settings found in this file.');
   }
 
   const defaults = createDefaultStudioState();

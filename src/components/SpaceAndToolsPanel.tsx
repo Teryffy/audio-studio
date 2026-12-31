@@ -12,11 +12,13 @@ import type {
   SpatialMode,
 } from '@/dsp/types';
 import type { NightScheduleConfig } from '@/storage/schema';
+import { createTranslator, type UiLocale } from '@/utils/i18n';
 import { SliderControl } from './SliderControl';
 import { Toggle } from './Toggle';
 import styles from './EnhancersPanel.module.css';
 
 interface Props {
+  locale: UiLocale;
   autoeq: AutoEqConfig;
   reverb: ReverbConfig;
   spatial: SpatialConfig;
@@ -47,13 +49,14 @@ function formatCutoffHz(hz: number): string {
 
 const HOURS = Array.from({ length: 24 }, (_, h) => h);
 
-function formatBalance(val: number): string {
-  if (Math.abs(val) < 0.02) return 'Центр';
+function formatBalance(val: number, locale: UiLocale): string {
+  if (Math.abs(val) < 0.02) return locale === 'ru' ? 'Центр' : 'Center';
   const pct = Math.round(Math.abs(val) * 100);
   return val < 0 ? `L ${pct}%` : `R ${pct}%`;
 }
 
 export function SpaceAndToolsPanel({
+  locale,
   autoeq,
   reverb,
   spatial,
@@ -74,6 +77,7 @@ export function SpaceAndToolsPanel({
   onChangeNightSchedule,
   onToggleRecording,
 }: Props) {
+  const t = createTranslator(locale);
   const activeProfile = findAutoEqProfile(autoeq.modelId) ?? AUTOEQ_PROFILES[0]!;
   const activeSpatialSpec = SPATIAL_MODE_PRESETS[spatial.mode] ?? SPATIAL_MODE_PRESETS.monitors;
 
@@ -85,14 +89,20 @@ export function SpaceAndToolsPanel({
           <div>
             <h3 className={styles.title}>Headphone AutoEQ (Harman Target)</h3>
             <span className={styles.sub}>
-              Выравнивает АЧХ ваших наушников поверх основного эквалайзера
+              {t(
+                'Flattens your headphone frequency response as a separate layer under your EQ',
+                'Выравнивает АЧХ ваших наушников поверх основного эквалайзера',
+              )}
             </span>
           </div>
           <Toggle
             checked={autoeq.enabled}
-            ariaLabel="Включить AutoEQ для наушников"
+            ariaLabel={t('Enable Headphone AutoEQ', 'Включить AutoEQ для наушников')}
             onChange={(enabled) =>
-              onChangeAutoEq({ enabled }, enabled ? 'AutoEQ вкл.' : 'AutoEQ выкл.')
+              onChangeAutoEq(
+                { enabled },
+                enabled ? t('AutoEQ on', 'AutoEQ вкл.') : t('AutoEQ off', 'AutoEQ выкл.'),
+              )
             }
           />
         </div>
@@ -100,7 +110,7 @@ export function SpaceAndToolsPanel({
         <select
           className={styles.select}
           value={autoeq.modelId}
-          aria-label="Модель наушников для AutoEQ"
+          aria-label={t('Headphone model for AutoEQ', 'Модель наушников для AutoEQ')}
           onChange={(e) => {
             const p = findAutoEqProfile(e.target.value);
             onChangeAutoEq(
@@ -119,9 +129,14 @@ export function SpaceAndToolsPanel({
         <div className={styles.rowBetween}>
           <span className={styles.deviceBadge}>
             <Headphones size={13} />
-            {activeProfile.bands.length} фильтров · Preamp {activeProfile.preampDb.toFixed(1)} dB
+            {activeProfile.bands.length} {t('filters', 'фильтров')} · Preamp{' '}
+            {activeProfile.preampDb.toFixed(1)} dB
           </span>
-          <span className={styles.sub}>{autoeq.enabled ? 'Коррекция активна' : 'Отключено'}</span>
+          <span className={styles.sub}>
+            {autoeq.enabled
+              ? t('Correction active', 'Коррекция активна')
+              : t('Disabled', 'Отключено')}
+          </span>
         </div>
       </section>
 
@@ -129,22 +144,32 @@ export function SpaceAndToolsPanel({
       <section className={styles.card}>
         <div className={styles.header}>
           <div>
-            <h3 className={styles.title}>Виртуальный 3D-звук (HRTF + Crossfeed)</h3>
-            <span className={styles.sub}>{activeSpatialSpec.description}</span>
+            <h3 className={styles.title}>
+              {t('Virtual 3D Audio (HRTF + Crossfeed)', 'Виртуальный 3D-звук (HRTF + Crossfeed)')}
+            </h3>
+            <span className={styles.sub}>
+              {locale === 'ru' ? activeSpatialSpec.descRu : activeSpatialSpec.descEn}
+            </span>
           </div>
           <Toggle
             checked={spatial.enabled}
-            ariaLabel="Включить виртуальный 3D-звук"
+            ariaLabel={t('Enable Virtual 3D Audio', 'Включить виртуальный 3D-звук')}
             onChange={(enabled) =>
               onChangeSpatial(
                 { enabled },
-                enabled ? 'Виртуальный 3D-звук вкл.' : 'Виртуальный 3D-звук выкл.',
+                enabled
+                  ? t('Virtual 3D Audio on', 'Виртуальный 3D-звук вкл.')
+                  : t('Virtual 3D Audio off', 'Виртуальный 3D-звук выкл.'),
               )
             }
           />
         </div>
 
-        <div className={styles.modeBar} role="group" aria-label="Режим 3D-звука">
+        <div
+          className={styles.modeBar}
+          role="group"
+          aria-label={t('3D spatial audio mode', 'Режим 3D-звука')}
+        >
           {SPATIAL_MODES.map((id) => {
             const spec = SPATIAL_MODE_PRESETS[id];
             return (
@@ -154,7 +179,7 @@ export function SpaceAndToolsPanel({
                 className={styles.modeBtn}
                 disabled={!spatial.enabled}
                 aria-pressed={spatial.mode === id}
-                title={spec.description}
+                title={locale === 'ru' ? spec.descRu : spec.descEn}
                 onClick={() =>
                   onChangeSpatial(
                     {
@@ -164,11 +189,11 @@ export function SpaceAndToolsPanel({
                       distanceM: spec.distanceM,
                       crossfeed: spec.crossfeed,
                     },
-                    `3D: ${spec.label}`,
+                    `3D: ${locale === 'ru' ? spec.labelRu : spec.labelEn}`,
                   )
                 }
               >
-                {spec.shortLabel}
+                {locale === 'ru' ? spec.shortRu : spec.shortEn}
               </button>
             );
           })}
@@ -176,7 +201,7 @@ export function SpaceAndToolsPanel({
 
         <div className={styles.sliders}>
           <SliderControl
-            label="Глубина 3D (Wet)"
+            label={t('3D Depth (Wet)', 'Глубина 3D (Wet)')}
             value={spatial.intensity}
             min={0}
             max={100}
@@ -187,7 +212,7 @@ export function SpaceAndToolsPanel({
             onChange={(intensity) => onChangeSpatial({ intensity }, '3D Depth', 'sp-int')}
           />
           <SliderControl
-            label="Угол колонок"
+            label={t('Speaker Angle', 'Угол колонок')}
             value={spatial.angleDeg}
             min={15}
             max={90}
@@ -198,18 +223,18 @@ export function SpaceAndToolsPanel({
             onChange={(angleDeg) => onChangeSpatial({ angleDeg }, '3D Speaker Angle', 'sp-ang')}
           />
           <SliderControl
-            label="Дистанция сцены"
+            label={t('Stage Distance', 'Дистанция сцены')}
             value={spatial.distanceM}
             min={0.6}
             max={3.0}
             step={0.1}
             defaultValue={1.4}
             disabled={!spatial.enabled}
-            displayValue={`${spatial.distanceM.toFixed(1)} м`}
+            displayValue={`${spatial.distanceM.toFixed(1)} ${t('m', 'м')}`}
             onChange={(distanceM) => onChangeSpatial({ distanceM }, '3D Distance', 'sp-dist')}
           />
           <SliderControl
-            label="Crossfeed (Тень головы)"
+            label={t('Crossfeed (Head Shadow)', 'Crossfeed (Тень головы)')}
             value={spatial.crossfeed}
             min={0}
             max={100}
@@ -226,23 +251,36 @@ export function SpaceAndToolsPanel({
       <section className={styles.card}>
         <div className={styles.header}>
           <div>
-            <h3 className={styles.title}>3D-пространство и Реверберация</h3>
+            <h3 className={styles.title}>
+              {t('3D Space & Reverb', '3D-пространство и Реверберация')}
+            </h3>
             <span className={styles.sub}>
-              ConvolverNode · Low-Cut (срез баса), High-Cut, Pre-Delay и Decay
+              {t(
+                'ConvolverNode · Low-Cut (bass trim), High-Cut, Pre-Delay & Decay',
+                'ConvolverNode · Low-Cut (срез баса), High-Cut, Pre-Delay и Decay',
+              )}
             </span>
           </div>
           <Toggle
             checked={reverb.enabled}
-            ariaLabel="Включить 3D-пространство"
+            ariaLabel={t('Enable Reverb', 'Включить 3D-пространство')}
             onChange={(enabled) =>
-              onChangeReverb({ enabled }, enabled ? '3D-комната вкл.' : '3D-комната выкл.')
+              onChangeReverb(
+                { enabled },
+                enabled ? t('Reverb on', '3D-комната вкл.') : t('Reverb off', '3D-комната выкл.'),
+              )
             }
           />
         </div>
 
-        <div className={styles.modeBar5} role="group" aria-label="Тип помещения">
+        <div
+          className={styles.modeBar5}
+          role="group"
+          aria-label={t('Room preset', 'Тип помещения')}
+        >
           {REVERB_SPACES.map((id) => {
             const spec = REVERB_SPACE_DEFAULTS[id];
+            const label = locale === 'ru' ? spec.labelRu : spec.labelEn;
             return (
               <button
                 key={id}
@@ -253,11 +291,11 @@ export function SpaceAndToolsPanel({
                 onClick={() =>
                   onChangeReverb(
                     { space: id, decaySec: spec.decaySec, preDelayMs: spec.preDelayMs },
-                    `3D: ${spec.label}`,
+                    `Reverb: ${label}`,
                   )
                 }
               >
-                {spec.label}
+                {label}
               </button>
             );
           })}
@@ -265,7 +303,7 @@ export function SpaceAndToolsPanel({
 
         <div className={styles.sliders}>
           <SliderControl
-            label="Глубина (Wet)"
+            label={t('Mix (Wet)', 'Глубина (Wet)')}
             value={reverb.wet}
             min={0}
             max={100}
@@ -276,25 +314,27 @@ export function SpaceAndToolsPanel({
             onChange={(wet) => onChangeReverb({ wet }, '3D Reverb Mix', 'rev-wet')}
           />
           <SliderControl
-            label="Decay (Длина хвоста)"
+            label={t('Decay (Tail Length)', 'Decay (Длина хвоста)')}
             value={reverb.decaySec}
             min={0.3}
             max={5.0}
             step={0.1}
             defaultValue={1.2}
             disabled={!reverb.enabled}
-            displayValue={`${reverb.decaySec.toFixed(1)} с`}
+            displayValue={`${reverb.decaySec.toFixed(1)} ${t('s', 'с')}`}
             onChange={(decaySec) => onChangeReverb({ decaySec }, 'Reverb Decay', 'rev-decay')}
           />
           <SliderControl
-            label="Low-Cut (Срез баса)"
+            label={t('Low-Cut (Bass Trim)', 'Low-Cut (Срез баса)')}
             value={reverb.lowCutHz}
             min={20}
             max={1000}
             step={10}
             defaultValue={140}
             disabled={!reverb.enabled}
-            displayValue={reverb.lowCutHz <= 20 ? 'Выкл.' : formatCutoffHz(reverb.lowCutHz)}
+            displayValue={
+              reverb.lowCutHz <= 20 ? t('Off', 'Выкл.') : formatCutoffHz(reverb.lowCutHz)
+            }
             onChange={(lowCutHz) => onChangeReverb({ lowCutHz }, 'Reverb Low-Cut', 'rev-lowcut')}
           />
           <SliderControl
@@ -305,7 +345,9 @@ export function SpaceAndToolsPanel({
             step={100}
             defaultValue={9500}
             disabled={!reverb.enabled}
-            displayValue={reverb.highCutHz >= 20000 ? 'Выкл.' : formatCutoffHz(reverb.highCutHz)}
+            displayValue={
+              reverb.highCutHz >= 20000 ? t('Off', 'Выкл.') : formatCutoffHz(reverb.highCutHz)
+            }
             onChange={(highCutHz) =>
               onChangeReverb({ highCutHz }, 'Reverb High-Cut', 'rev-highcut')
             }
@@ -313,14 +355,14 @@ export function SpaceAndToolsPanel({
         </div>
 
         <SliderControl
-          label="Pre-Delay (Задержка хвоста)"
+          label={t('Pre-Delay', 'Pre-Delay (Задержка хвоста)')}
           value={reverb.preDelayMs}
           min={0}
           max={120}
           step={1}
           defaultValue={12}
           disabled={!reverb.enabled}
-          displayValue={`${Math.round(reverb.preDelayMs)} мс`}
+          displayValue={`${Math.round(reverb.preDelayMs)} ${t('ms', 'мс')}`}
           onChange={(preDelayMs) =>
             onChangeReverb({ preDelayMs }, 'Reverb Pre-Delay', 'rev-predelay')
           }
@@ -333,30 +375,43 @@ export function SpaceAndToolsPanel({
           <div>
             <h3 className={styles.title}>Pitch &amp; Tempo</h3>
             <span className={styles.sub}>
-              Сдвиг тональности (AudioWorklet) и скорость воспроизведения
+              {t(
+                'Real-time pitch shift (AudioWorklet) and playback speed',
+                'Сдвиг тональности (AudioWorklet) и скорость воспроизведения',
+              )}
             </span>
           </div>
           <div className={styles.inlineBtns}>
             <button
               type="button"
               className={styles.smallBtn}
-              title="Сбросить Pitch и Tempo"
-              onClick={() => onChangePitch({ semitones: 0, tempo: 1 }, 'Сброс Pitch/Tempo')}
+              title={t('Reset Pitch and Tempo', 'Сбросить Pitch и Tempo')}
+              onClick={() =>
+                onChangePitch(
+                  { semitones: 0, tempo: 1 },
+                  t('Reset Pitch/Tempo', 'Сброс Pitch/Tempo'),
+                )
+              }
             >
               <RotateCcw size={13} />
             </button>
             <Toggle
               checked={pitch.enabled}
-              ariaLabel="Включить Pitch & Tempo"
+              ariaLabel={t('Enable Pitch & Tempo', 'Включить Pitch & Tempo')}
               onChange={(enabled) =>
-                onChangePitch({ enabled }, enabled ? 'Pitch/Tempo вкл.' : 'Pitch/Tempo выкл.')
+                onChangePitch(
+                  { enabled },
+                  enabled
+                    ? t('Pitch/Tempo on', 'Pitch/Tempo вкл.')
+                    : t('Pitch/Tempo off', 'Pitch/Tempo выкл.'),
+                )
               }
             />
           </div>
         </div>
 
         <SliderControl
-          label="Pitch (Тональность)"
+          label={t('Pitch (Semitones)', 'Pitch (Тональность)')}
           value={pitch.semitones}
           min={-12}
           max={12}
@@ -367,7 +422,7 @@ export function SpaceAndToolsPanel({
           onChange={(semitones) => onChangePitch({ semitones }, 'Pitch Shift', 'pitch-st')}
         />
         <SliderControl
-          label="Tempo (Скорость медиа)"
+          label={t('Tempo (Playback Speed)', 'Tempo (Скорость медиа)')}
           value={pitch.tempo}
           min={0.5}
           max={2}
@@ -383,16 +438,24 @@ export function SpaceAndToolsPanel({
       <section className={styles.card}>
         <div className={styles.header}>
           <div>
-            <h3 className={styles.title}>Синхронизация (Delay) и Баланс L/R</h3>
+            <h3 className={styles.title}>
+              {t('Audio Delay (Lip-Sync) & L/R Balance', 'Синхронизация (Delay) и Баланс L/R')}
+            </h3>
             <span className={styles.sub}>
-              Задержка звука для Bluetooth/стримов, панорама и громкость вкладки
+              {t(
+                'Bluetooth/stream sync delay, stereo pan, and per-tab gain',
+                'Задержка звука для Bluetooth/стримов, панорама и громкость вкладки',
+              )}
             </span>
           </div>
           <Toggle
             checked={delay.enabled}
-            ariaLabel="Включить задержку звука"
+            ariaLabel={t('Enable audio delay', 'Включить задержку звука')}
             onChange={(enabled) =>
-              onChangeDelay({ enabled }, enabled ? 'Delay вкл.' : 'Delay выкл.')
+              onChangeDelay(
+                { enabled },
+                enabled ? t('Delay on', 'Delay вкл.') : t('Delay off', 'Delay выкл.'),
+              )
             }
           />
         </div>
@@ -405,21 +468,21 @@ export function SpaceAndToolsPanel({
           step={5}
           defaultValue={0}
           disabled={!delay.enabled}
-          displayValue={`${Math.round(delay.delayMs)} мс`}
+          displayValue={`${Math.round(delay.delayMs)} ${t('ms', 'мс')}`}
           onChange={(delayMs) => onChangeDelay({ delayMs }, 'Audio Delay', 'lip-delay')}
         />
         <SliderControl
-          label="Баланс каналов (L / R)"
+          label={t('Stereo Balance (L / R)', 'Баланс каналов (L / R)')}
           value={balance}
           min={-1}
           max={1}
           step={0.02}
           defaultValue={0}
-          displayValue={formatBalance(balance)}
+          displayValue={formatBalance(balance, locale)}
           onChange={onChangeBalance}
         />
         <SliderControl
-          label="Громкость вкладки (Микшер)"
+          label={t('Tab Volume (Mixer)', 'Громкость вкладки (Микшер)')}
           value={volumePct}
           min={0}
           max={300}
@@ -436,26 +499,31 @@ export function SpaceAndToolsPanel({
           <div className={styles.scheduleCol}>
             <div className={styles.header}>
               <div>
-                <h3 className={styles.title}>Авто-ночной режим по расписанию</h3>
+                <h3 className={styles.title}>
+                  {t('Scheduled Night Mode', 'Авто-ночной режим по расписанию')}
+                </h3>
                 <span className={styles.sub}>
-                  Сам включает Night Mode + Limiter в заданные часы и возвращает пресет утром
+                  {t(
+                    'Automatically enables Night Mode + Limiter overnight and restores your preset in the morning',
+                    'Сам включает Night Mode + Limiter в заданные часы и возвращает пресет утром',
+                  )}
                 </span>
               </div>
               <Toggle
                 checked={nightSchedule.enabled}
-                ariaLabel="Включить расписание ночного режима"
+                ariaLabel={t('Enable night schedule', 'Включить расписание ночного режима')}
                 onChange={(enabled) => onChangeNightSchedule({ enabled })}
               />
             </div>
 
             <div className={styles.timeRow}>
               <Moon size={15} />
-              <span>С</span>
+              <span>{t('From', 'С')}</span>
               <select
                 className={styles.timeSelect}
                 disabled={!nightSchedule.enabled}
                 value={nightSchedule.startHour}
-                aria-label="Час включения ночного режима"
+                aria-label={t('Night mode start hour', 'Час включения ночного режима')}
                 onChange={(e) => onChangeNightSchedule({ startHour: Number(e.target.value) })}
               >
                 {HOURS.map((h) => (
@@ -464,12 +532,12 @@ export function SpaceAndToolsPanel({
                   </option>
                 ))}
               </select>
-              <span>до</span>
+              <span>{t('to', 'до')}</span>
               <select
                 className={styles.timeSelect}
                 disabled={!nightSchedule.enabled}
                 value={nightSchedule.endHour}
-                aria-label="Час выключения ночного режима"
+                aria-label={t('Night mode end hour', 'Час выключения ночного режима')}
                 onChange={(e) => onChangeNightSchedule({ endHour: Number(e.target.value) })}
               >
                 {HOURS.map((h) => (
@@ -484,9 +552,14 @@ export function SpaceAndToolsPanel({
           <div className={styles.scheduleCol}>
             <div className={styles.header}>
               <div>
-                <h3 className={styles.title}>Запись звука вкладки (REC)</h3>
+                <h3 className={styles.title}>
+                  {t('Tab Audio Recorder (REC)', 'Запись звука вкладки (REC)')}
+                </h3>
                 <span className={styles.sub}>
-                  Записывает аудиопоток уже после всех эффектов DSP в файл WebM (Opus 192 kbps)
+                  {t(
+                    'Records post-DSP processed tab audio directly to a WebM file (Opus 192 kbps)',
+                    'Записывает аудиопоток уже после всех эффектов DSP в файл WebM (Opus 192 kbps)',
+                  )}
                 </span>
               </div>
             </div>
@@ -503,10 +576,10 @@ export function SpaceAndToolsPanel({
                 <Circle size={14} fill="currentColor" />
               )}
               {recording
-                ? 'Остановить запись и сохранить .webm'
+                ? t('Stop recording & save .webm', 'Остановить запись и сохранить .webm')
                 : attached
-                  ? 'Начать запись звука вкладки'
-                  : 'Сначала подключите вкладку к Pulse+'}
+                  ? t('Start recording tab audio', 'Начать запись звука вкладки')
+                  : t('Connect a tab to Pulse+ first', 'Сначала подключите вкладку к Pulse+')}
             </button>
           </div>
         </div>

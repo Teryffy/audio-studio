@@ -214,7 +214,7 @@ export const FACTORY_PRESETS: readonly AudioPreset[] = [
   makePreset('factory-flat', 'Flat (Reference)', () => {
     /* neutral reference curve */
   }),
-  makePreset('factory-hot', 'Hot (Драйв)', (d) => {
+  makePreset('factory-hot', 'Hot (Drive)', (d) => {
     d.bands = [
       createBand(50, 5.2, 0.78, 'lowshelf'),
       createBand(120, 3.0, 1.25, 'bell'),
@@ -227,7 +227,7 @@ export const FACTORY_PRESETS: readonly AudioPreset[] = [
     d.compressor = { enabled: true, preset: 'music', ...COMPRESSOR_PRESETS.music.config };
     d.limiter = { enabled: true, ceiling: -0.2, release: 65 };
   }),
-  makePreset('factory-stable', 'Stable (Стабильный)', (d) => {
+  makePreset('factory-stable', 'Stable (Balanced)', (d) => {
     d.bands = [
       createBand(65, 1.2, 0.71, 'lowshelf'),
       createBand(250, -0.8, 1.1, 'bell'),

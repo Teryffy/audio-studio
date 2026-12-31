@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, type RefObject } from 'react';
 import { computeCombinedEqCurve, computeSingleBandCurve } from '@/dsp/biquadMath';
 import type { EqBand, MeterSnapshot } from '@/dsp/types';
+import { createTranslator, type UiLocale } from '@/utils/i18n';
 import {
   clamp,
   formatDb,
@@ -16,6 +17,7 @@ import {
 import styles from './EqCanvas.module.css';
 
 interface EqCanvasProps {
+  locale: UiLocale;
   bands: readonly EqBand[];
   eqEnabled: boolean;
   active?: boolean;
@@ -54,6 +56,7 @@ function readDarkTheme(): boolean {
  * - Draws on-demand when detached (0% idle GPU) and runs 60 FPS when live audio is active
  */
 export function EqCanvas({
+  locale,
   bands,
   eqEnabled,
   active = false,
@@ -64,6 +67,7 @@ export function EqCanvas({
   onAddBand,
   onDeleteBand,
 }: EqCanvasProps) {
+  const t = createTranslator(locale);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const draggingId = useRef<string | null>(null);
   const sizeRef = useRef({ w: 720, h: 290, dpr: 1 });
@@ -431,8 +435,10 @@ export function EqCanvas({
         </span>
       )}
       <span className={styles.hint}>
-        Перетаскивайте точки · Колесо = Q · Двойной клик = добавить полосу ({bands.length}/
-        {MAX_EQ_BANDS}) · ПКМ = удалить
+        {t(
+          `Drag nodes · Scroll = Q · Double-click = add band (${bands.length}/${MAX_EQ_BANDS}) · Right-click = delete`,
+          `Перетаскивайте точки · Колесо = Q · Двойной клик = добавить полосу (${bands.length}/${MAX_EQ_BANDS}) · ПКМ = удалить`,
+        )}
       </span>
     </div>
   );
