@@ -180,6 +180,14 @@ export function createDefaultDspConfig(): DspConfig {
       preDelayMs: 12,
       decaySec: 1.2,
     },
+    spatial: {
+      enabled: false,
+      mode: 'monitors',
+      intensity: 70,
+      angleDeg: 32,
+      distanceM: 1.4,
+      crossfeed: 40,
+    },
     pitch: {
       enabled: false,
       semitones: 0,

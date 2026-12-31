@@ -1,5 +1,6 @@
 import { Circle, Headphones, Moon, RotateCcw, Square } from 'lucide-react';
 import { REVERB_SPACE_DEFAULTS } from '@/audio-engine/reverbIr';
+import { SPATIAL_MODE_PRESETS } from '@/audio-engine/spatial';
 import { AUTOEQ_PROFILES, findAutoEqProfile } from '@/dsp/autoeq';
 import type {
   AutoEqConfig,
@@ -7,6 +8,8 @@ import type {
   PitchTempoConfig,
   ReverbConfig,
   ReverbSpace,
+  SpatialConfig,
+  SpatialMode,
 } from '@/dsp/types';
 import type { NightScheduleConfig } from '@/storage/schema';
 import { SliderControl } from './SliderControl';
@@ -16,6 +19,7 @@ import styles from './EnhancersPanel.module.css';
 interface Props {
   autoeq: AutoEqConfig;
   reverb: ReverbConfig;
+  spatial: SpatialConfig;
   pitch: PitchTempoConfig;
   delay: DelayConfig;
   balance: number;
@@ -25,6 +29,7 @@ interface Props {
   attached: boolean;
   onChangeAutoEq: (patch: Partial<AutoEqConfig>, label: string) => void;
   onChangeReverb: (patch: Partial<ReverbConfig>, label: string, key?: string) => void;
+  onChangeSpatial: (patch: Partial<SpatialConfig>, label: string, key?: string) => void;
   onChangePitch: (patch: Partial<PitchTempoConfig>, label: string, key?: string) => void;
   onChangeDelay: (patch: Partial<DelayConfig>, label: string, key?: string) => void;
   onChangeBalance: (balance: number) => void;
@@ -34,6 +39,7 @@ interface Props {
 }
 
 const REVERB_SPACES: readonly ReverbSpace[] = ['room', 'studio', 'plate', 'hall', 'concert'];
+const SPATIAL_MODES: readonly SpatialMode[] = ['monitors', 'cinema', 'gaming', 'binaural'];
 
 function formatCutoffHz(hz: number): string {
   return hz >= 1000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`;
@@ -50,6 +56,7 @@ function formatBalance(val: number): string {
 export function SpaceAndToolsPanel({
   autoeq,
   reverb,
+  spatial,
   pitch,
   delay,
   balance,
@@ -59,6 +66,7 @@ export function SpaceAndToolsPanel({
   attached,
   onChangeAutoEq,
   onChangeReverb,
+  onChangeSpatial,
   onChangePitch,
   onChangeDelay,
   onChangeBalance,
@@ -67,6 +75,7 @@ export function SpaceAndToolsPanel({
   onToggleRecording,
 }: Props) {
   const activeProfile = findAutoEqProfile(autoeq.modelId) ?? AUTOEQ_PROFILES[0]!;
+  const activeSpatialSpec = SPATIAL_MODE_PRESETS[spatial.mode] ?? SPATIAL_MODE_PRESETS.monitors;
 
   return (
     <div className={styles.grid}>
@@ -113,6 +122,103 @@ export function SpaceAndToolsPanel({
             {activeProfile.bands.length} фильтров · Preamp {activeProfile.preampDb.toFixed(1)} dB
           </span>
           <span className={styles.sub}>{autoeq.enabled ? 'Коррекция активна' : 'Отключено'}</span>
+        </div>
+      </section>
+
+      {/* 1b. Virtual 3D Spatial Audio (HRTF Virtual Speakers + Binaural Crossfeed) */}
+      <section className={styles.card}>
+        <div className={styles.header}>
+          <div>
+            <h3 className={styles.title}>Виртуальный 3D-звук (HRTF + Crossfeed)</h3>
+            <span className={styles.sub}>{activeSpatialSpec.description}</span>
+          </div>
+          <Toggle
+            checked={spatial.enabled}
+            ariaLabel="Включить виртуальный 3D-звук"
+            onChange={(enabled) =>
+              onChangeSpatial(
+                { enabled },
+                enabled ? 'Виртуальный 3D-звук вкл.' : 'Виртуальный 3D-звук выкл.',
+              )
+            }
+          />
+        </div>
+
+        <div className={styles.modeBar} role="group" aria-label="Режим 3D-звука">
+          {SPATIAL_MODES.map((id) => {
+            const spec = SPATIAL_MODE_PRESETS[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                className={styles.modeBtn}
+                disabled={!spatial.enabled}
+                aria-pressed={spatial.mode === id}
+                title={spec.description}
+                onClick={() =>
+                  onChangeSpatial(
+                    {
+                      mode: id,
+                      intensity: spec.intensity,
+                      angleDeg: spec.angleDeg,
+                      distanceM: spec.distanceM,
+                      crossfeed: spec.crossfeed,
+                    },
+                    `3D: ${spec.label}`,
+                  )
+                }
+              >
+                {spec.shortLabel}
+              </button>
+            );
+          })}
+        </div>
+
+        <div className={styles.sliders}>
+          <SliderControl
+            label="Глубина 3D (Wet)"
+            value={spatial.intensity}
+            min={0}
+            max={100}
+            step={1}
+            defaultValue={70}
+            disabled={!spatial.enabled}
+            displayValue={`${Math.round(spatial.intensity)}%`}
+            onChange={(intensity) => onChangeSpatial({ intensity }, '3D Depth', 'sp-int')}
+          />
+          <SliderControl
+            label="Угол колонок"
+            value={spatial.angleDeg}
+            min={15}
+            max={90}
+            step={1}
+            defaultValue={32}
+            disabled={!spatial.enabled}
+            displayValue={`±${Math.round(spatial.angleDeg)}°`}
+            onChange={(angleDeg) => onChangeSpatial({ angleDeg }, '3D Speaker Angle', 'sp-ang')}
+          />
+          <SliderControl
+            label="Дистанция сцены"
+            value={spatial.distanceM}
+            min={0.6}
+            max={3.0}
+            step={0.1}
+            defaultValue={1.4}
+            disabled={!spatial.enabled}
+            displayValue={`${spatial.distanceM.toFixed(1)} м`}
+            onChange={(distanceM) => onChangeSpatial({ distanceM }, '3D Distance', 'sp-dist')}
+          />
+          <SliderControl
+            label="Crossfeed (Тень головы)"
+            value={spatial.crossfeed}
+            min={0}
+            max={100}
+            step={1}
+            defaultValue={40}
+            disabled={!spatial.enabled}
+            displayValue={`${Math.round(spatial.crossfeed)}%`}
+            onChange={(crossfeed) => onChangeSpatial({ crossfeed }, '3D Crossfeed', 'sp-cf')}
+          />
         </div>
       </section>
 

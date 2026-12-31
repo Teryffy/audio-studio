@@ -4,6 +4,7 @@ import type { DspConfig, MeterSnapshot } from '@/dsp/types';
 import type { OffscreenRecordingPayload } from '@/services/messages';
 import { clamp, dbToLinear, MAX_EQ_BANDS, MAX_FREQ, MIN_FREQ, normToFreq } from '@/utils/math';
 import { getReverbImpulse, quantizeDecaySec } from './reverbIr';
+import { SpatialAudioStage } from './spatial';
 
 interface WorkletMeterPayload {
   peakL: number;
@@ -27,6 +28,7 @@ const WAVE_POINTS = 128;
  *           → Bass Processor (Sub-Bass + Bass + Punch)               │
  *           → Parametric EQ (up to 32 dynamic BiquadFilterNodes)     │
  *           → Parallel Compressor (Dry/Wet + Makeup Gain)            │
+ *           → Virtual 3D Spatial Audio (HRTF Speakers + Crossfeed)   │
  *           → AudioWorklet (NR + Pitch Shifter + Warmth + M/S        │
  *               Stereo Width + Loudness Normalizer + Brickwall Limiter)
  *           → 3D Room / Convolver Reverb (Parallel Dry/Wet)          │
@@ -77,6 +79,9 @@ export class AudioStudioGraph {
   private readonly compMakeupGain: GainNode;
   private readonly compressor: DynamicsCompressorNode;
   private readonly compSum: GainNode;
+
+  // Virtual 3D Spatial Audio (HRTF speakers + binaural crossfeed)
+  private readonly spatial: SpatialAudioStage;
 
   // AudioWorklet (NR, Pitch Shifter, Stereo M/S, Warmth, Loudness, Brickwall Limiter)
   private worklet: AudioWorkletNode | null = null;
@@ -181,6 +186,9 @@ export class AudioStudioGraph {
     this.compressor = ctx.createDynamicsCompressor();
     this.compSum = ctx.createGain();
 
+    // Virtual 3D Spatial Audio (HRTF + Crossfeed)
+    this.spatial = new SpatialAudioStage(ctx);
+
     // Fallback limiter (only wired if AudioWorklet is unavailable)
     this.fallbackLimiter = ctx.createDynamicsCompressor();
     this.fallbackLimiter.threshold.value = -0.5;
@@ -259,14 +267,16 @@ export class AudioStudioGraph {
     this.compMakeupGain.connect(this.compWetGain);
     this.compWetGain.connect(this.compSum);
 
+    this.compSum.connect(this.spatial.input);
+
     if (this.worklet) {
-      this.compSum.connect(this.worklet);
+      this.spatial.output.connect(this.worklet);
       this.worklet.connect(this.reverbInput);
       this.worklet.port.onmessage = (event: MessageEvent<WorkletMeterPayload>) => {
         this.workletMeters = event.data;
       };
     } else {
-      this.compSum.connect(this.fallbackLimiter);
+      this.spatial.output.connect(this.fallbackLimiter);
       this.fallbackLimiter.connect(this.reverbInput);
     }
 
@@ -374,6 +384,9 @@ export class AudioStudioGraph {
       this.smooth(this.compDryGain.gain, 1);
       this.smooth(this.compWetGain.gain, 0);
     }
+
+    // 6b. Virtual 3D Spatial Audio (HRTF + Binaural Crossfeed)
+    this.spatial.applyConfig(config.spatial);
 
     // 7. AudioWorklet parameters (NR, Pitch Shifter, Warmth, Stereo M/S, Loudness, Limiter)
     if (this.worklet) {

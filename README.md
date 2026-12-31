@@ -6,7 +6,7 @@
 
 **Профессиональная Web Audio API + AudioWorklet DSP-студия и нативное управление AirPods Pro 3 прямо в браузере**
 
-![Version](https://img.shields.io/badge/Version-2.1.1-30d158?style=flat-square)
+![Version](https://img.shields.io/badge/Version-2.2.0-30d158?style=flat-square)
 ![Manifest V3](https://img.shields.io/badge/Manifest-V3-0a84ff?style=flat-square)
 ![Web Audio API](https://img.shields.io/badge/DSP-Web_Audio_%2B_AudioWorklet-6366f1?style=flat-square)
 ![TypeScript](https://img.shields.io/badge/TypeScript-6.0_Strict-3178c6?style=flat-square)
@@ -52,6 +52,7 @@
 | **Stereo Width (Mid / Side)**          | Режимы **Mono**, **Normal**, **Wide**, **Ultra Wide** + плавный слайдер `0–200%` в AudioWorklet с сохранением фазовой моно-когерентности баса `< 140 Hz`.                                                                                                                                                                                 |
 | **Loudness Normalization**             | Автоматическое выравнивание воспринимаемой громкости в реальном времени к целевому уровню **LUFS** (`-24 .. -9 LUFS`).                                                                                                                                                                                                                    |
 | **Headphone AutoEQ (Harman)**          | Готовые параметрические профили коррекции АЧХ для 12 популярных моделей наушников (**AirPods Pro 2 / 1 / 3 / 4 / Max, EarPods, Sony WH-1000XM5/XM4, Sennheiser HD 650, Beyerdynamic DT 770/990, HyperX Cloud II, ATH-M50x**) — работают отдельным слоем поверх вашего EQ.                                                                 |
+| **Виртуальный 3D-звук (HRTF)**         | Объёмная сцена вне головы через `PannerNode (HRTF)` + тыловой surround (L−R) + Bauer crossfeed (ITD и тень головы). 4 режима (**Мониторы, Кино 5.1, Игры 3D, Crossfeed**) и настройки глубины, угла колонок (`±15–90°`), дистанции (`0.6–3.0 м`) и crossfeed.                                                                             |
 | **3D-пространство (Convolver Reverb)** | 5 пространств (**Комната, Студия, Plate, Зал, Концерт**) + студийные фильтры мокрого сигнала: **Low-Cut** (`20–1000 Hz`, срезает гулкий бас в хвосте), **High-Cut / Damping** (`1.5–20 kHz`), **Pre-Delay** (`0–120 мс`), **Decay** (`0.3–5.0 с`) и **Wet** (`0–100%`).                                                                   |
 | **AirPods Pro 3 (Native Control)**     | Реальное переключение режимов наушников (**Выкл. / Прозрачность / Адаптивность / Шумоподавление**) и **Распознавания разговора** через Native Messaging host (`com.audiostudio.airpods`) поверх `pods-control` (macOS) и `librepods-ctl` (Windows).                                                                                       |
 | **Микшер вкладок (0–300%)**            | В Popup видны все вкладки со звуком: отдельный ползунок громкости `0–300%`, кнопка Mute и быстрое переключение активной вкладки.                                                                                                                                                                                                          |
@@ -159,7 +160,8 @@ flowchart LR
   VOICE --> BASS["Bass Processor\nSub · Bass · Punch"]
   BASS --> EQ["Parametric EQ\n1..32 Biquad Filters"]
   EQ --> COMP["Parallel Compressor\nDynamics + Makeup + Dry/Wet"]
-  COMP --> AW["AudioWorkletProcessor\nNR · Pitch Shifter · Warmth · M/S Stereo · Loudness · 5ms Brickwall Limiter"]
+  COMP --> SPATIAL["Virtual 3D Spatial Audio\nHRTF Speakers + Rear Surround + Crossfeed"]
+  SPATIAL --> AW["AudioWorkletProcessor\nNR · Pitch Shifter · Warmth · M/S Stereo · Loudness · 5ms Brickwall Limiter"]
   AW --> REV["3D Reverb\nPre-Delay → Low-Cut HPF → High-Cut LPF → Convolver"]
   REV --> DLY["Lip-Sync Delay + L/R Balance + Output + Tab Volume (0–300%)"]
   DLY --> SUM

@@ -195,6 +195,13 @@ export function normalizeDspConfig(raw: unknown): DspConfig {
   base.reverb.highCutHz = clamp(base.reverb.highCutHz, 1500, 20000);
   base.reverb.preDelayMs = clamp(base.reverb.preDelayMs, 0, 120);
   base.reverb.decaySec = clamp(base.reverb.decaySec, 0.3, 5.0);
+  mergeObj(base.spatial, raw.spatial);
+  const validSpatialModes = new Set(['monitors', 'cinema', 'gaming', 'binaural']);
+  if (!validSpatialModes.has(base.spatial.mode)) base.spatial.mode = 'monitors';
+  base.spatial.intensity = clamp(base.spatial.intensity, 0, 100);
+  base.spatial.angleDeg = clamp(base.spatial.angleDeg, 15, 90);
+  base.spatial.distanceM = clamp(base.spatial.distanceM, 0.6, 3.0);
+  base.spatial.crossfeed = clamp(base.spatial.crossfeed, 0, 100);
   mergeObj(base.pitch, raw.pitch);
   return base;
 }

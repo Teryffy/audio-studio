@@ -114,6 +114,21 @@ export interface ReverbConfig {
   decaySec: number;
 }
 
+export type SpatialMode = 'monitors' | 'cinema' | 'gaming' | 'binaural';
+
+export interface SpatialConfig {
+  enabled: boolean;
+  mode: SpatialMode;
+  /** Dry/Wet spatial blend in percent (0–100). */
+  intensity: number;
+  /** Virtual front speaker half-angle in degrees (15–90). */
+  angleDeg: number;
+  /** Perceived virtual speaker distance in meters (0.6–3.0). */
+  distanceM: number;
+  /** Head-shadow binaural crossfeed amount in percent (0–100). */
+  crossfeed: number;
+}
+
 export interface PitchTempoConfig {
   enabled: boolean;
   /** Real-time AudioWorklet pitch shift in semitones (-12 to +12). */
@@ -143,6 +158,7 @@ export interface DspConfig {
   autoeq: AutoEqConfig;
   delay: DelayConfig;
   reverb: ReverbConfig;
+  spatial: SpatialConfig;
   pitch: PitchTempoConfig;
 }
 

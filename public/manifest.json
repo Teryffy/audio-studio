@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Pulse+",
   "short_name": "Pulse+",
-  "version": "2.1.1",
+  "version": "2.2.0",
   "description": "Pulse+ — профессиональная DSP-студия для браузера: 32-полосный Parametric EQ, AutoEQ, компрессор, Brickwall Limiter, расширенный Reverb с Low-Cut, Pitch/Tempo, микшер вкладок, REC и нативное управление AirPods Pro 3.",
   "minimum_chrome_version": "123",
   "icons": {

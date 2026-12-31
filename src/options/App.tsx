@@ -458,6 +458,7 @@ export function App() {
           <SpaceAndToolsPanel
             autoeq={studio.dsp.autoeq}
             reverb={studio.dsp.reverb}
+            spatial={studio.dsp.spatial}
             pitch={studio.dsp.pitch}
             delay={studio.dsp.delay}
             balance={studio.dsp.balance}
@@ -470,6 +471,9 @@ export function App() {
             }
             onChangeReverb={(patch, label, key) =>
               studio.updateDsp((d) => ({ ...d, reverb: { ...d.reverb, ...patch } }), label, key)
+            }
+            onChangeSpatial={(patch, label, key) =>
+              studio.updateDsp((d) => ({ ...d, spatial: { ...d.spatial, ...patch } }), label, key)
             }
             onChangePitch={(patch, label, key) =>
               studio.updateDsp((d) => ({ ...d, pitch: { ...d.pitch, ...patch } }), label, key)
@@ -521,7 +525,7 @@ export function App() {
             <span className={styles.kbd}>Alt+Shift+,</span> — переключение пресетов ·{' '}
             <span className={styles.kbd}>Ctrl/Cmd+Z</span> — Undo/Redo
           </span>
-          <span>Pulse+ v2.1.1 · Web Audio API + AudioWorklet</span>
+          <span>Pulse+ v2.2.0 · Web Audio API + AudioWorklet</span>
         </footer>
       </div>
     </div>

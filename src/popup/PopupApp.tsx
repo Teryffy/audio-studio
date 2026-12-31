@@ -19,13 +19,14 @@ import {
 } from 'lucide-react';
 import brandSvg from '@/assets/brand.svg';
 import { REVERB_SPACE_DEFAULTS } from '@/audio-engine/reverbIr';
+import { SPATIAL_MODE_PRESETS } from '@/audio-engine/spatial';
 import { AirPodsCard } from '@/components/AirPodsCard';
 import { PopupEqCanvas } from '@/components/PopupEqCanvas';
 import { SliderControl } from '@/components/SliderControl';
 import { Toggle } from '@/components/Toggle';
 import { AUTOEQ_PROFILES, findAutoEqProfile } from '@/dsp/autoeq';
 import { COMPRESSOR_PRESETS, STEREO_MODE_WIDTH } from '@/dsp/presets';
-import type { CompressorPresetId, EqBand, ReverbSpace, StereoMode } from '@/dsp/types';
+import type { CompressorPresetId, EqBand, ReverbSpace, SpatialMode, StereoMode } from '@/dsp/types';
 import { useAudioStudio } from '@/hooks/useAudioStudio';
 import { siteDisplayName } from '@/services/siteMatcher';
 import { formatDb } from '@/utils/math';
@@ -55,6 +56,7 @@ const STEREO_MODES: readonly { id: StereoMode; label: string }[] = [
 ];
 
 const REVERB_SPACES: readonly ReverbSpace[] = ['room', 'studio', 'plate', 'hall', 'concert'];
+const SPATIAL_MODES: readonly SpatialMode[] = ['monitors', 'cinema', 'gaming', 'binaural'];
 
 function formatCutoffHz(hz: number): string {
   return hz >= 1000 ? `${(hz / 1000).toFixed(1)} kHz` : `${Math.round(hz)} Hz`;
@@ -135,6 +137,7 @@ export function PopupApp() {
   };
 
   const fxActive =
+    studio.dsp.spatial.enabled ||
     studio.dsp.reverb.enabled ||
     studio.dsp.pitch.enabled ||
     studio.dsp.delay.enabled ||
@@ -148,7 +151,7 @@ export function PopupApp() {
           <div>
             <div className={styles.brandRow}>
               <span className={styles.brandTitle}>Pulse+</span>
-              <span className={styles.ver}>v2.1.1</span>
+              <span className={styles.ver}>v2.2.0</span>
             </div>
             <div className={styles.siteLabel}>
               {!studio.initialized
@@ -556,7 +559,7 @@ export function PopupApp() {
         </div>
       </div>
 
-      {/* Collapsible 3D Room · Pitch/Tempo · Delay · Balance L/R */}
+      {/* Collapsible Virtual 3D · Reverb · Pitch/Tempo · Delay · Balance L/R */}
       <div className={styles.card}>
         <button
           type="button"
@@ -566,7 +569,7 @@ export function PopupApp() {
         >
           <span className={styles.sectionTitle}>
             <Sparkles size={14} />
-            3D-комнаты · Pitch · Delay · Баланс
+            3D-звук · Реверб · Pitch · Delay
             <span className={`${styles.badgePill} ${fxActive ? styles.badgePillLive : ''}`}>
               {fxActive ? 'Активно' : 'Настроить'}
             </span>
@@ -576,6 +579,90 @@ export function PopupApp() {
 
         {fxOpen && (
           <>
+            <div className={styles.toggleBlock}>
+              <div className={styles.toggleRow}>
+                <span>Виртуальный 3D-звук (HRTF)</span>
+                <Toggle
+                  checked={studio.dsp.spatial.enabled}
+                  ariaLabel="Включить виртуальный 3D-звук"
+                  onChange={(enabled) =>
+                    studio.updateDsp(
+                      (d) => ({ ...d, spatial: { ...d.spatial, enabled } }),
+                      enabled ? 'Виртуальный 3D вкл.' : 'Виртуальный 3D выкл.',
+                    )
+                  }
+                />
+              </div>
+              {studio.dsp.spatial.enabled && (
+                <>
+                  <div className={styles.seg4}>
+                    {SPATIAL_MODES.map((id) => {
+                      const spec = SPATIAL_MODE_PRESETS[id];
+                      return (
+                        <button
+                          key={id}
+                          type="button"
+                          className={styles.segBtn}
+                          title={spec.description}
+                          aria-pressed={studio.dsp.spatial.mode === id}
+                          onClick={() =>
+                            studio.updateDsp(
+                              (d) => ({
+                                ...d,
+                                spatial: {
+                                  ...d.spatial,
+                                  mode: id,
+                                  intensity: spec.intensity,
+                                  angleDeg: spec.angleDeg,
+                                  distanceM: spec.distanceM,
+                                  crossfeed: spec.crossfeed,
+                                },
+                              }),
+                              `3D: ${spec.label}`,
+                            )
+                          }
+                        >
+                          {spec.shortLabel}
+                        </button>
+                      );
+                    })}
+                  </div>
+                  <SliderControl
+                    label="Глубина 3D (Wet)"
+                    value={studio.dsp.spatial.intensity}
+                    min={0}
+                    max={100}
+                    step={1}
+                    defaultValue={70}
+                    displayValue={`${Math.round(studio.dsp.spatial.intensity)}%`}
+                    onChange={(intensity) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, spatial: { ...d.spatial, intensity } }),
+                        '3D Depth',
+                        'pop-sp-int',
+                      )
+                    }
+                  />
+                  <SliderControl
+                    label="Crossfeed (Тень головы)"
+                    value={studio.dsp.spatial.crossfeed}
+                    min={0}
+                    max={100}
+                    step={1}
+                    defaultValue={40}
+                    displayValue={`${Math.round(studio.dsp.spatial.crossfeed)}%`}
+                    onChange={(crossfeed) =>
+                      studio.updateDsp(
+                        (d) => ({ ...d, spatial: { ...d.spatial, crossfeed } }),
+                        '3D Crossfeed',
+                        'pop-sp-cf',
+                      )
+                    }
+                  />
+                </>
+              )}
+            </div>
+
             <div className={styles.toggleBlock}>
               <div className={styles.toggleRow}>
                 <span>3D-пространство (Reverb)</span>
